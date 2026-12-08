@@ -25,9 +25,8 @@ export async function loadComplianceHome(supabase: Client, organizationId: strin
   const [rules, adoptions, holidays, establishments, versions, analyses] = await Promise.all([
     supabase
       .from("legal_rule_versions")
-      .select("id, parameters, legal_basis, approval_status, valid_to, legal_rules(code, name, organization_id)")
-      .is("valid_to", null)
-      .limit(50),
+      .select("id, parameters, legal_basis, approval_status, valid_from, valid_to, legal_rules(code, name, organization_id)")
+      .limit(40),
     supabase.from("organization_rule_adoptions").select("rule_version_id, severity, status").eq("organization_id", organizationId).eq("status", "active"),
     supabase.from("holidays").select("id, holiday_date, name, establishment_id").eq("organization_id", organizationId).order("holiday_date").limit(80),
     supabase.from("establishments").select("id, name").eq("organization_id", organizationId).order("name"),
@@ -64,7 +63,11 @@ export async function loadComplianceHome(supabase: Client, organizationId: strin
       severity: adopted.get(row.id as string) ?? null,
     });
   }
-  catalog.sort((left, right) => legalMeterCodes.indexOf(left.code as LegalMeterCode) - legalMeterCodes.indexOf(right.code as LegalMeterCode));
+  catalog.sort((left, right) => {
+    const byCode = legalMeterCodes.indexOf(left.code as LegalMeterCode) - legalMeterCodes.indexOf(right.code as LegalMeterCode);
+    if (byCode !== 0) return byCode;
+    return left.basis.localeCompare(right.basis, "pt-BR");
+  });
 
   const establishmentNames = new Map((establishments.data ?? []).map((row) => [row.id as string, row.name as string]));
   return {
@@ -182,6 +185,44 @@ export async function readAnalysisInput(supabase: Client, organizationId: string
   };
 
   return { error: null, input, periodStart: input.periodStart, periodEnd: input.periodEnd };
+}
+
+export async function loadActiveAdoptions(supabase: Client, organizationId: string) {
+  const adoptions = await supabase
+    .from("organization_rule_adoptions")
+    .select("severity, parameter_overrides, legal_rule_versions!inner(id, valid_from, valid_to, parameters, legal_basis, priority, legal_rules(code, name))")
+    .eq("organization_id", organizationId)
+    .eq("status", "active");
+  if (isComplianceSchemaMissing(adoptions.error)) return { missing: true as const };
+  if (adoptions.error || !adoptions.data) return { failed: true as const };
+  return {
+    adoptions: adoptions.data.flatMap((row) => {
+      const ruleVersion = one(row.legal_rule_versions as Embedded<{
+        id: string;
+        valid_from: string;
+        valid_to: string | null;
+        parameters: unknown;
+        legal_basis: string;
+        priority: number;
+        legal_rules: Embedded<{ code: string; name: string }>;
+      }>);
+      const rule = ruleVersion ? one(ruleVersion.legal_rules) : null;
+      if (!ruleVersion || !rule) return [];
+      const adopted: AdoptedRule = {
+        ruleVersionId: ruleVersion.id,
+        code: rule.code,
+        name: rule.name,
+        legalBasis: ruleVersion.legal_basis,
+        validFrom: String(ruleVersion.valid_from).slice(0, 10),
+        validTo: ruleVersion.valid_to ? String(ruleVersion.valid_to).slice(0, 10) : null,
+        priority: ruleVersion.priority,
+        severity: row.severity as AdoptedRule["severity"],
+        parameters: ruleVersion.parameters,
+        overrides: row.parameter_overrides,
+      };
+      return [adopted];
+    }),
+  };
 }
 
 export async function loadAnalysis(supabase: Client, organizationId: string, analysisId: string) {

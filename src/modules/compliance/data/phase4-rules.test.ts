@@ -59,6 +59,7 @@ describe("usuários e catálogo de conformidade", () => {
       "supabase/migrations/20261208053000_schedules.sql",
       "supabase/migrations/20261208064000_organization_invites.sql",
       "supabase/migrations/20261208070000_compliance.sql",
+      "supabase/migrations/20261208120000_jornada_5x2.sql",
     ]) {
       await db.exec(readFileSync(path.join(root, file), "utf8"));
     }
@@ -140,6 +141,29 @@ describe("usuários e catálogo de conformidade", () => {
       where organization_id = '${organizationId}'
     `);
     expect(holidays.rows[0]).toEqual({ total: 24, natal: 3, carnival: 0 });
+
+    const phase = await db.query<{ max_minutes: number; minimum_days: number; open_phase: number }>(`
+      select
+        (select (parameters ->> 'maxMinutes')::int from public.legal_rule_versions where id = '11111111-1111-4111-8111-000000000022') as max_minutes,
+        (select (parameters ->> 'minimumDays')::int from public.legal_rule_versions where id = '11111111-1111-4111-8111-000000000023') as minimum_days,
+        (select count(*)::int from public.organization_rule_adoptions where organization_id = '${organizationId}' and rule_version_id = '11111111-1111-4111-8111-000000000022' and status = 'active') as open_phase
+    `);
+    expect(phase.rows[0]).toEqual({ max_minutes: 2400, minimum_days: 2, open_phase: 0 });
+
+    await become(analyst);
+    await expect(db.query("select public.adopt_jornada_5x2($1::uuid)", [organizationId])).rejects.toThrow(/rule adoption is restricted/i);
+
+    await become(admin);
+    const jornada = await db.query<{ adopted: number }>(
+      "select public.adopt_jornada_5x2($1::uuid) as adopted",
+      [organizationId],
+    );
+    expect(jornada.rows[0].adopted).toBe(3);
+    const repeated = await db.query<{ adopted: number }>(
+      "select public.adopt_jornada_5x2($1::uuid) as adopted",
+      [organizationId],
+    );
+    expect(repeated.rows[0].adopted).toBe(0);
   });
 
   it("convida, aceita no login e protege o último administrador", async () => {

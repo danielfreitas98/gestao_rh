@@ -4,6 +4,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { formatIsoDate } from "@/lib/forms/state";
 import type { DayKind } from "@/modules/schedules/domain/cycle";
 import { patternLabels, type SchedulePatternName } from "@/modules/schedules/domain/cycle";
+import { readProposalNotice } from "@/modules/schedules/domain/proposal";
 import { interjourneyGaps } from "@/modules/schedules/domain/rest";
 import { addIsoDays, formatDuration, minutesToClock } from "@/modules/schedules/domain/time";
 import type { ScheduleListItem, ScheduleScreen } from "@/modules/schedules/domain/view";
@@ -19,6 +20,7 @@ type VersionRow = {
   period_end: string;
   time_zone: string;
   minimum_rest_minutes: number;
+  pattern_snapshot: unknown;
 };
 
 type Embedded<T> = T | T[] | null;
@@ -101,7 +103,7 @@ export async function loadScheduleScreen(
 
   const versionsQuery = await supabase
     .from("schedule_versions")
-    .select("id, schedule_id, version_number, status, period_start, period_end, time_zone, minimum_rest_minutes")
+    .select("id, schedule_id, version_number, status, period_start, period_end, time_zone, minimum_rest_minutes, pattern_snapshot")
     .eq("schedule_id", scheduleId)
     .order("version_number", { ascending: false });
   if (versionsQuery.error || !versionsQuery.data?.length) return { failed: true };
@@ -247,6 +249,7 @@ export async function loadScheduleScreen(
         : null,
       candidates,
       shortRests,
+      proposal: readProposalNotice(selected.pattern_snapshot),
     },
   };
 }

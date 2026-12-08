@@ -271,4 +271,50 @@ describe("motor de conformidade", () => {
     expect(codes(result, "daily_work_minutes", "labor_rule")).toHaveLength(0);
     expect(result.occurrences.some((item) => item.message.includes("Intervalo não informado"))).toBe(true);
   });
+
+  it("exige dois descansos na fase nova e mantém o teto semanal da prioridade vigente", () => {
+    const week = {
+      periodStart: "2026-12-20",
+      periodEnd: "2026-12-26",
+    };
+    const weekly = [
+      adoption("weekly_work_minutes", { maxMinutes: 2640, weekStartWeekday: 0 }, { priority: 100, severity: "critical" }),
+      adoption(
+        "weekly_work_minutes",
+        { maxMinutes: 2520, weekStartWeekday: 0 },
+        { priority: 200, severity: "critical", validFrom: "2026-12-16", validTo: "2027-12-15", ruleVersionId: "fase-42" },
+      ),
+    ];
+    const rest = adoption(
+      "weekly_rest",
+      { minimumHours: 24, weekStartWeekday: 0, minimumDays: 2 },
+      { severity: "attention", validFrom: "2026-12-16", priority: 200 },
+    );
+    const sixByOne = analyze(
+      input({
+        ...week,
+        assignments: ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"].map((date) =>
+          shift(date, 8, date, 17, 60),
+        ),
+        adoptions: [...weekly, rest],
+      }),
+    );
+    const fiveByTwo = analyze(
+      input({
+        ...week,
+        assignments: ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"].map((date) =>
+          shift(date, 8, date, 17, 60),
+        ),
+        adoptions: [...weekly, rest],
+      }),
+    );
+    expect(sixByOne.ok && fiveByTwo.ok).toBe(true);
+    if (!sixByOne.ok || !fiveByTwo.ok) return;
+    expect(codes(sixByOne, "weekly_rest", "adoption_conflict")).toHaveLength(0);
+    expect(codes(sixByOne, "weekly_rest", "labor_rule").some((item) => item.measured.restDays === 1)).toBe(true);
+    expect(codes(sixByOne, "weekly_work_minutes", "labor_rule").length).toBeGreaterThan(0);
+    expect(codes(sixByOne, "weekly_work_minutes", "adoption_conflict")).toHaveLength(0);
+    expect(codes(fiveByTwo, "weekly_rest", "labor_rule")).toHaveLength(0);
+    expect(codes(fiveByTwo, "weekly_work_minutes", "labor_rule")).toHaveLength(0);
+  });
 });

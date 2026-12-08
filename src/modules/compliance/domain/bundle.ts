@@ -4,6 +4,7 @@ const parameterLabels: Record<string, string> = {
   minimumMinutes: "mínimo em minutos",
   appliesFromMinutes: "vale a partir de (minutos de presença)",
   minimumHours: "mínimo em horas",
+  minimumDays: "mínimo de dias",
   policy: "política",
   startMinute: "início da janela",
   endMinute: "fim da janela",

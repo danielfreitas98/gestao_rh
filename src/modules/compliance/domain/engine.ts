@@ -300,9 +300,16 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
           continue;
         }
         if (decision.kind !== "one") continue;
+        const parameters = decision.rule.parameters as MeterParameters["weekly_rest"];
         const longest = longestRestMinutes(own, start, input.timeZone);
-        const minimum = (decision.rule.parameters as MeterParameters["weekly_rest"]).minimumHours * 60;
+        const minimum = parameters.minimumHours * 60;
         if (longest < minimum) occurrences.push(labor(employeeId, employeeName, start, decision.rule, { restMinutes: longest }));
+        if (parameters.minimumDays != null) {
+          const restDays = eachIsoDate(start, weekEnd).filter((date) => (totals.get(date)?.presence ?? 0) === 0).length;
+          if (restDays < parameters.minimumDays) {
+            occurrences.push(labor(employeeId, employeeName, start, decision.rule, { restDays }));
+          }
+        }
       }
     }
 

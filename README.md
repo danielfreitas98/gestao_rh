@@ -40,7 +40,7 @@ npm run dev
 
 ## Aplicar as migrations
 
-O banco já validado deste projeto já recebeu os nove arquivos. Não os execute de novo nele.
+O banco já validado deste projeto já recebeu os nove arquivos iniciais. Não os execute de novo nele. Falta aplicar uma vez o arquivo da jornada 5x2, o décimo da lista.
 
 Num projeto Supabase novo, abra o SQL Editor e execute, nesta ordem, o conteúdo de cada arquivo:
 
@@ -53,6 +53,7 @@ Num projeto Supabase novo, abra o SQL Editor e execute, nesta ordem, o conteúdo
 7. `supabase/migrations/20261208070000_compliance.sql`
 8. `supabase/migrations/20261208081000_simulations.sql`
 9. `supabase/migrations/20261208093000_attendance.sql`
+10. `supabase/migrations/20261208120000_jornada_5x2.sql`
 
 Quem usa a CLI, com o projeto já vinculado, pode aplicar a pasta inteira com `supabase db push`. Esse comando envia o que ainda não foi aplicado. Não apague dados para “recomeçar” uma migration já aceita.
 

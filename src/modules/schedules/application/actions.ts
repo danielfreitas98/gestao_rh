@@ -2,10 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { fieldErrorsFrom, readText, type FormState } from "@/lib/forms/state";
+import { fieldErrorsFrom, formatIsoDate, readText, type FormState } from "@/lib/forms/state";
 import { databaseMessage, loadWorkspace } from "@/modules/companies/data/workspace";
+import { loadActiveAdoptions } from "@/modules/compliance/data/compliance";
 import { generateScheduleDays } from "@/modules/schedules/domain/cycle";
+import { proposeAutomaticSchedule } from "@/modules/schedules/domain/proposal";
 import { scheduleDraftSchema, schedulePatternSchema } from "@/modules/schedules/domain/schemas";
+import { clockToMinutes } from "@/modules/schedules/domain/time";
+import { loadProposalEmployees } from "@/modules/schedules/data/roster";
 
 async function draftingWorkspace() {
   const workspace = await loadWorkspace();
@@ -157,4 +161,81 @@ export async function reviseScheduleAction(_state: FormState, formData: FormData
 
   revalidatePath(`/escalas/${scheduleId}`);
   redirect(`/escalas/${scheduleId}`);
+}
+
+export async function createAutomaticScheduleAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const parsed = scheduleDraftSchema.pick({ establishmentId: true, periodStart: true, periodEnd: true }).safeParse({
+    establishmentId: readText(formData, "establishmentId"),
+    periodStart: readText(formData, "periodStart"),
+    periodEnd: readText(formData, "periodEnd"),
+  });
+  if (!parsed.success) {
+    return { status: "error", message: "Revise o estabelecimento e o período.", fieldErrors: fieldErrorsFrom(parsed.error) };
+  }
+  const startMinute = clockToMinutes(readText(formData, "start"));
+  if (startMinute == null) return { status: "error", message: "Informe o horário de entrada." };
+
+  const gate = await draftingWorkspace();
+  if (!gate.workspace?.organization) return gate.state ?? { status: "error", message: "Selecione a empresa antes de continuar." };
+
+  const adoptions = await loadActiveAdoptions(gate.workspace.supabase, gate.workspace.organization.id);
+  if ("missing" in adoptions) return { status: "error", message: "Aplique a migration de conformidade no Supabase antes de continuar." };
+  if ("failed" in adoptions) return { status: "error", message: "Não foi possível ler as regras adotadas." };
+
+  const roster = await loadProposalEmployees(
+    gate.workspace.supabase,
+    gate.workspace.organization.id,
+    parsed.data.establishmentId,
+    parsed.data.periodStart,
+    parsed.data.periodEnd,
+  );
+  if ("missing" in roster) return { status: "error", message: "Aplique a migration de ponto no Supabase antes de continuar." };
+  if ("failed" in roster) return { status: "error", message: "Não foi possível ler o cadastro de funcionários." };
+
+  const proposed = proposeAutomaticSchedule({
+    establishmentId: parsed.data.establishmentId,
+    periodStart: parsed.data.periodStart,
+    periodEnd: parsed.data.periodEnd,
+    startMinute,
+    adoptions: adoptions.adoptions,
+    employees: roster.employees,
+  });
+  if (!proposed.ok) return { status: "error", message: proposed.message };
+
+  const created = await gate.workspace.supabase.rpc("create_proposed_schedule", {
+    payload: {
+      name: `Escala automática ${formatIsoDate(parsed.data.periodStart)}`,
+      establishment_id: parsed.data.establishmentId,
+      period_start: parsed.data.periodStart,
+      period_end: parsed.data.periodEnd,
+      minimum_rest_minutes: proposed.value.minimumRestMinutes,
+      pattern: proposed.value.generated.pattern,
+      pattern_snapshot: {
+        ...proposed.value.generated.snapshot,
+        proposal: proposed.value.notice,
+      },
+      shifts: proposed.value.generated.shifts.map((shift) => ({
+        key: shift.key,
+        name: shift.name.trim(),
+        start_minute: shift.startMinute,
+        end_minute: shift.endMinute,
+        break_minutes: shift.breakMinutes ?? null,
+      })),
+      days: proposed.value.generated.days.map((day) => ({
+        work_date: day.workDate,
+        day_kind: day.kind,
+        shift_key: day.shiftKey,
+      })),
+      assignments: proposed.value.assignments.map((item) => ({
+        employee_id: item.employeeId,
+        work_date: item.workDate,
+      })),
+    },
+  });
+  if (created.error || !created.data) {
+    return { status: "error", message: databaseMessage(created.error ?? {}) };
+  }
+
+  revalidatePath("/escalas");
+  redirect(`/escalas/${created.data}`);
 }

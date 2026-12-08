@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { OrganizationPicker } from "@/components/company/organization-picker";
-import { AdoptBundleButton, AnalysisForm, DeleteHolidayButton, HolidayForm } from "@/components/compliance/compliance-forms";
+import { AdoptBundleButton, AdoptJornadaButton, AnalysisForm, DeleteHolidayButton, HolidayForm } from "@/components/compliance/compliance-forms";
 import { formatIsoDate } from "@/lib/forms/state";
 import { loadWorkspace } from "@/modules/companies/data/workspace";
 import { loadComplianceHome } from "@/modules/compliance/data/compliance";
@@ -51,7 +51,12 @@ export default async function CompliancePage() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-medium">Bundle CLT Padrão</h2>
-          {canAdopt ? <AdoptBundleButton /> : null}
+          {canAdopt ? (
+            <div className="flex flex-wrap gap-2">
+              <AdoptBundleButton />
+              <AdoptJornadaButton />
+            </div>
+          ) : null}
         </div>
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <table className="w-full text-sm">

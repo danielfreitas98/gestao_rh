@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { idleFormState } from "@/lib/forms/state";
-import { adoptBundleAction, deleteHolidayAction, runComplianceAction, saveHolidayAction } from "@/modules/compliance/application/actions";
+import { adoptBundleAction, adoptJornadaAction, deleteHolidayAction, runComplianceAction, saveHolidayAction } from "@/modules/compliance/application/actions";
 import type { HolidayRow, VersionOption } from "@/modules/compliance/domain/view";
 
 export function AdoptBundleButton() {
@@ -20,6 +20,24 @@ export function AdoptBundleButton() {
       }}
     >
       <Button type="submit" disabled={pending}>{pending ? "Adotando..." : "Adotar Bundle CLT Padrão"}</Button>
+      <FormMessage message={state.message} />
+    </form>
+  );
+}
+
+export function AdoptJornadaButton() {
+  const [state, action, pending] = useActionState(adoptJornadaAction, idleFormState);
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        startTransition(() => action(new FormData(event.currentTarget)));
+      }}
+    >
+      <Button type="submit" variant="outline" disabled={pending}>
+        {pending ? "Adotando..." : "Adotar jornada 5x2"}
+      </Button>
       <FormMessage message={state.message} />
     </form>
   );

@@ -54,6 +54,7 @@ const schemas = {
   weekly_rest: z.object({
     minimumHours: z.number().int().positive().max(168),
     weekStartWeekday: weekday,
+    minimumDays: z.number().int().min(1).max(7).optional(),
   }),
   sunday_work: z.object({ policy }),
   holiday_work: z.object({ policy }),

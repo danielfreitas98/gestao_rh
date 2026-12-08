@@ -47,4 +47,5 @@ export type ScheduleScreen = {
   } | null;
   candidates: { id: string; label: string }[];
   shortRests: { employeeName: string; restLabel: string; fromLabel: string; toLabel: string }[];
+  proposal: { excluded: { name: string; reason: string }[]; salaryNote: boolean } | null;
 };

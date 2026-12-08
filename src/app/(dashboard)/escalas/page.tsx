@@ -40,9 +40,14 @@ export default async function SchedulesPage() {
           <p className="mt-1 text-sm text-muted-foreground">{listed.items.length} escalas nesta empresa.</p>
         </div>
         {workspace.permissions.editScheduleDraft ? (
-          <Button asChild>
-            <Link href="/escalas/nova">Nova escala</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link href="/escalas/nova">Nova escala</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/escalas/automatica">Escala automática</Link>
+            </Button>
+          </div>
         ) : null}
       </div>
       {listed.items.length === 0 ? (

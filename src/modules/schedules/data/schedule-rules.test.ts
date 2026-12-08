@@ -105,6 +105,7 @@ describe("regras da escala", () => {
       "supabase/migrations/20261208070000_compliance.sql",
       "supabase/migrations/20261208081000_simulations.sql",
       "supabase/migrations/20261208093000_attendance.sql",
+      "supabase/migrations/20261208120000_jornada_5x2.sql",
     ]) {
       await db.exec(readFileSync(path.join(root, file), "utf8"));
     }
@@ -400,5 +401,38 @@ describe("regras da escala", () => {
     await become(userB);
     const foreign = await db.query("select id from public.schedules");
     expect(foreign.rows).toHaveLength(0);
+  });
+
+  it("grava a proposta automática com a pessoa já alocada", async () => {
+    const body = {
+      ...payload(
+        "Escala automática",
+        {
+          type: "weekly_5x2",
+          shift: { key: "jornada", name: "Jornada 5x2", startMinute: 8 * 60, endMinute: 17 * 60, breakMinutes: 60 },
+        },
+        "2026-07-06",
+        "2026-07-10",
+      ),
+      assignments: [{ employee_id: anaId, work_date: "2026-07-06" }],
+    };
+
+    await become(viewer);
+    await expect(db.query("select public.create_proposed_schedule($1::jsonb)", [JSON.stringify(body)])).rejects.toThrow(
+      /schedule draft is restricted/i,
+    );
+
+    await become(analyst);
+    const created = await db.query<{ id: string }>("select public.create_proposed_schedule($1::jsonb) as id", [
+      JSON.stringify(body),
+    ]);
+    const assigned = await db.query<{ total: number; name: string }>(`
+      select count(*)::int as total, min(employees.name) as name
+      from public.schedule_assignments as assignments
+      join public.schedule_versions as versions on versions.id = assignments.schedule_version_id
+      join public.employees on employees.id = assignments.employee_id
+      where versions.schedule_id = '${created.rows[0].id}'
+    `);
+    expect(assigned.rows[0]).toEqual({ total: 1, name: "Ana" });
   });
 });

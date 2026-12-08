@@ -55,6 +55,7 @@ describe("ponto, férias e AFD", () => {
       "supabase/migrations/20261208070000_compliance.sql",
       "supabase/migrations/20261208081000_simulations.sql",
       "supabase/migrations/20261208093000_attendance.sql",
+      "supabase/migrations/20261208120000_jornada_5x2.sql",
     ]) {
       await db.exec(readFileSync(path.join(root, file), "utf8"));
     }

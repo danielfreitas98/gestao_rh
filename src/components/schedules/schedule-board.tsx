@@ -90,6 +90,26 @@ export function ScheduleBoard({ screen }: { screen: ScheduleScreen }) {
         ) : null}
       </div>
 
+      {screen.proposal ? (
+        <div className="space-y-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
+          <p>Escala automática. Sábado e domingo ficam sem trabalho. A publicação continua manual.</p>
+          {screen.proposal.salaryNote ? (
+            <p className="text-muted-foreground">
+              O contrato pode informar uma carga acima do teto da fase. Esta escala não altera salário.
+            </p>
+          ) : null}
+          {screen.proposal.excluded.length > 0 ? (
+            <ul className="space-y-1 text-muted-foreground">
+              {screen.proposal.excluded.map((person) => (
+                <li key={`${person.name}-${person.reason}`}>
+                  {person.name}: {person.reason}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <ScheduleCalendar
           scheduleId={screen.scheduleId}

@@ -35,6 +35,22 @@ export async function adoptBundleAction(_state: FormState, formData: FormData): 
   };
 }
 
+export async function adoptJornadaAction(_state: FormState, formData: FormData): Promise<FormState> {
+  void formData;
+  const gate = await readyWorkspace();
+  if (!gate.workspace?.organization || !gate.workspace.permissions) return gate.state ?? { status: "error", message: "Selecione a empresa antes de continuar." };
+  if (!gate.workspace.permissions.adoptRules) return { status: "error", message: "Você não tem permissão para adotar regras." };
+
+  const adopted = await gate.workspace.supabase.rpc("adopt_jornada_5x2", { target_org: gate.workspace.organization.id });
+  if (adopted.error) return { status: "error", message: databaseMessage(adopted.error) };
+
+  revalidatePath("/conformidade");
+  return {
+    status: "success",
+    message: adopted.data === 0 ? "A jornada 5x2 já estava adotada nesta empresa." : "Jornada 5x2 adotada. As fases passam a valer nesta empresa.",
+  };
+}
+
 const holidaySchema = z.object({
   holidayDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data."),
   name: z.string().trim().min(2, "Informe o nome.").max(160),

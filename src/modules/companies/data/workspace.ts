@@ -242,6 +242,9 @@ export function databaseMessage(error: { code?: string; message?: string }) {
     if (message.includes("save_simulation")) {
       return "Aplique a migration do simulador no Supabase antes de continuar.";
     }
+    if (message.includes("adopt_jornada_5x2") || message.includes("create_proposed_schedule")) {
+      return "Aplique a migration da jornada 5x2 no Supabase antes de continuar.";
+    }
     if (
       message.includes("record_attendance_punch") ||
       message.includes("import_afd_batch") ||
