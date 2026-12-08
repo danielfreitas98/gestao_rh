@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,9 @@ export function RecoveryForm({ configured }: { configured: boolean }) {
       onSubmit={form.handleSubmit((values) => {
         const data = new FormData();
         data.set("email", values.email);
-        action(data);
+        startTransition(() => {
+          action(data);
+        });
       })}
       noValidate
     >

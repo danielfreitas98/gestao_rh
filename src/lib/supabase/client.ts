@@ -5,5 +5,5 @@ export function createClient() {
   const env = getPublicEnv();
   if (!env.ok) return null;
 
-  return createBrowserClient(env.url, env.anonKey);
+  return createBrowserClient(env.url, env.publishableKey);
 }

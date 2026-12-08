@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +28,9 @@ export function LoginForm({ configured, notice }: { configured: boolean; notice?
         const data = new FormData();
         data.set("email", values.email);
         data.set("password", values.password);
-        action(data);
+        startTransition(() => {
+          action(data);
+        });
       })}
       noValidate
     >
@@ -41,8 +43,8 @@ export function LoginForm({ configured, notice }: { configured: boolean; notice?
 
       {!configured ? (
         <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground">
-          Defina NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY em .env.local.
-          A chave de serviço não entra neste arquivo público.
+          Defina SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY em .env.local. A chave
+          SUPABASE_SECRET_KEY permanece só no servidor.
         </p>
       ) : null}
       {notice ? <p className="text-sm text-foreground">{notice}</p> : null}

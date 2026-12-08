@@ -30,7 +30,7 @@ export async function proxy(request: NextRequest) {
   if (!env.ok) return NextResponse.next();
 
   let supabaseResponse = NextResponse.next({ request });
-  const supabase = createServerClient(env.url, env.anonKey, {
+  const supabase = createServerClient(env.url, env.publishableKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();

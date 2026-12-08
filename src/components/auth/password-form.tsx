@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +26,9 @@ export function PasswordForm() {
       onSubmit={form.handleSubmit((values) => {
         const data = new FormData();
         data.set("password", values.password);
-        action(data);
+        startTransition(() => {
+          action(data);
+        });
       })}
       noValidate
     >

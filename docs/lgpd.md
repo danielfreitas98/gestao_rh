@@ -35,7 +35,8 @@ O art. 11 não inclui interesse legítimo nem a execução contratual genérica 
 | Nome, matrícula, cargo, contrato, escala | Tabelas do vínculo | Papéis da empresa, inclusive visualizador quando a tela precisar do nome | Trilha restrita a administrador e gestor de RH |
 | CPF | `employees` | Administrador, gestor de RH e analista. Fora do visualizador e fora do log de aplicação | Trilha restrita. Na tela, máscara `***.***.***-99` |
 | Filiação sindical | `employee_union_memberships` | Administrador, gestor de RH e analista | A trilha diz que mudou e não grava o valor |
-| Indisponibilidade para a escala | Intervalo de datas e o bloqueio | Quem vê a escala | Sem motivo |
+| Indisponibilidade e férias | Intervalo de datas e o tipo férias ou indisponibilidade | Quem vê a escala | Sem motivo, CID ou atestado |
+| Local da marcação de ponto | `attendance_records`, só no toque | RH e o próprio colaborador | Sem foto e sem rastreamento contínuo |
 | Saúde, CID, laudo, atestado, biometria, origem racial, religião, opinião política, vida sexual | Não armazenar | Ninguém | Nada |
 
 A importação de empregados recusa coluna fora do catálogo. CID, diagnóstico, biometria e os demais cabeçalhos da lista de rejeição recusam o arquivo mesmo que alguém os acrescente ao catálogo. Sindicato não entra no arquivo da ficha geral; a filiação tem catálogo próprio.

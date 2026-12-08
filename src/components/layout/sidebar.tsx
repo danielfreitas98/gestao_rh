@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, PanelLeft, UserRound } from "lucide-react";
+import { Building2, Calculator, CalendarOff, CalendarRange, ClipboardList, Clock, FileSpreadsheet, FileUp, LayoutDashboard, PanelLeft, ShieldCheck, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
@@ -20,7 +20,17 @@ function readCollapsed() {
 
 const items = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard },
-  { href: "/configuracoes", label: "Conta", icon: UserRound },
+  { href: "/empresa", label: "Empresa", icon: Building2 },
+  { href: "/funcionarios", label: "Funcionários", icon: Users },
+  { href: "/escalas", label: "Escalas", icon: CalendarRange },
+  { href: "/conformidade", label: "Conformidade", icon: ShieldCheck },
+  { href: "/simulador", label: "Simulador", icon: Calculator },
+  { href: "/ausencias", label: "Ausências", icon: CalendarOff },
+  { href: "/ponto", label: "Ponto", icon: Clock },
+  { href: "/frequencia", label: "Frequência", icon: ClipboardList },
+  { href: "/relatorios", label: "Relatórios", icon: FileSpreadsheet },
+  { href: "/funcionarios/importar", label: "Importação", icon: FileUp },
+  { href: "/configuracoes", label: "Configurações", icon: UserRound },
 ];
 
 export function Sidebar() {
@@ -47,7 +57,11 @@ export function Sidebar() {
       </div>
       <nav className="flex flex-1 flex-col gap-1 p-2" aria-label="Principal">
         {items.map((item) => {
-          const active = pathname === item.href;
+          const active =
+            item.href === "/funcionarios"
+              ? pathname === "/funcionarios" ||
+                (pathname.startsWith("/funcionarios/") && !pathname.startsWith("/funcionarios/importar"))
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
           return (
             <Link

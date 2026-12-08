@@ -81,6 +81,14 @@ export const fieldPolicies = {
     legalHypothesis:
       "Filiação a sindicato é dado sensível (art. 5º, II). Hipótese a validar: art. 11, II, “a” ou “d”. Não fica na ficha geral.",
   },
+  punchPhoto: {
+    dataClass: dataClasses.sensitive,
+    storage: "not-stored",
+    readerRoles: [],
+    audit: "omit",
+    purpose: "Fora de escopo. A marcação de ponto não guarda foto nem biometria.",
+    legalHypothesis: "O produto não armazena imagem da pessoa.",
+  },
   healthContent: {
     dataClass: dataClasses.sensitive,
     storage: "not-stored",

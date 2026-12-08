@@ -1,9 +1,11 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/tables/data-table";
 import { getPublicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspace } from "@/modules/companies/data/workspace";
 
 type AccountRow = {
   field: string;
@@ -48,6 +50,14 @@ export default async function DashboardPage() {
     }
   }
 
+  const workspace = user ? await loadWorkspace() : null;
+  if (workspace?.status === "ready" && workspace.memberships.length === 0) redirect("/empresa");
+  const companyName =
+    workspace?.status === "ready" && workspace.organization
+      ? workspace.organization.legalName
+      : null;
+  const chooseCompany = workspace?.status === "ready" && workspace.memberships.length > 0 && !companyName;
+
   const rows: AccountRow[] = [
     { field: "Nome no perfil", value: profileName },
     { field: "E-mail da conta", value: user?.email ?? "—" },
@@ -59,8 +69,7 @@ export default async function DashboardPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          A sessão está ativa. Empresas, funcionários e escalas entram nas próximas fases, com
-          dado real do banco.
+          A sessão está ativa. Empresa, funcionários e escalas saem do banco da organização selecionada.
         </p>
       </div>
 
@@ -70,7 +79,7 @@ export default async function DashboardPage() {
         <p className="text-sm text-success">Perfil da conta lido no banco.</p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader>
             <CardTitle>Sessão</CardTitle>
@@ -84,7 +93,45 @@ export default async function DashboardPage() {
             <CardTitle>Empresa</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground">O vínculo com a organização entra na Fase 2.</p>
+            {companyName ? (
+              <p className="text-sm">
+                <Link href="/empresa">{companyName}</Link>
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                <Link href="/empresa">{chooseCompany ? "Escolher empresa" : "Cadastrar a empresa"}</Link>
+              </p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Escalas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm">
+              <Link href="/escalas">Abrir escalas</Link>
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Simulador</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm">
+              <Link href="/simulador">Comparar um cenário</Link>
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Frequência</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm">
+              <Link href="/frequencia">Ver marcações</Link>
+            </p>
           </CardContent>
         </Card>
         <Card>

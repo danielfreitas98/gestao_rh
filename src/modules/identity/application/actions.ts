@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { getAppUrl, SupabaseConfigError } from "@/lib/env";
-import { safeNextPath } from "@/lib/http/safe-path";
 import { createClient } from "@/lib/supabase/server";
+import { homeForSession } from "@/modules/companies/data/home";
 import {
   fieldErrorsFrom,
   loginSchema,
@@ -39,8 +39,9 @@ export async function loginAction(_state: ActionState, formData: FormData): Prom
     };
   }
 
+  let supabase: Awaited<ReturnType<typeof createClient>> | null = null;
   try {
-    const supabase = await createClient();
+    supabase = await createClient();
     const { error } = await supabase.auth.signInWithPassword(parsed.data);
     if (error) {
       return {
@@ -52,7 +53,8 @@ export async function loginAction(_state: ActionState, formData: FormData): Prom
     return failure(error);
   }
 
-  redirect(safeNextPath(readText(formData, "next") || null));
+  if (!supabase) return { status: "error", message: genericFailure };
+  redirect(await homeForSession(readText(formData, "next") || null, supabase));
 }
 
 export async function signUpAction(_state: ActionState, formData: FormData): Promise<ActionState> {

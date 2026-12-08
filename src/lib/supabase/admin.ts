@@ -8,7 +8,7 @@ import { getPublicEnv } from "@/lib/env";
  */
 export function createAdminClient() {
   const env = getPublicEnv();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!env.ok || !serviceKey) {
     throw new Error("Cliente administrativo indisponível.");
   }

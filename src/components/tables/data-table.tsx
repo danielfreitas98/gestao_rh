@@ -11,9 +11,10 @@ type DataTableProps<TData> = {
   columns: ColumnDef<TData, unknown>[];
   data: TData[];
   caption: string;
+  empty?: string;
 };
 
-export function DataTable<TData>({ columns, data, caption }: DataTableProps<TData>) {
+export function DataTable<TData>({ columns, data, caption, empty = "Nenhum registro." }: DataTableProps<TData>) {
   // A API do TanStack Table devolve funções que o compilador do React não memoriza.
   // eslint-disable-next-line react-hooks/incompatible-library -- limite conhecido da biblioteca
   const table = useReactTable({
@@ -40,15 +41,23 @@ export function DataTable<TData>({ columns, data, caption }: DataTableProps<TDat
           ))}
         </thead>
         <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="border-t border-border">
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className="px-4 py-3 text-foreground">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
+          {table.getRowModel().rows.length === 0 ? (
+            <tr className="border-t border-border">
+              <td className="px-4 py-8 text-center text-muted-foreground" colSpan={columns.length}>
+                {empty}
+              </td>
             </tr>
-          ))}
+          ) : (
+            table.getRowModel().rows.map((row) => (
+              <tr key={row.id} className="border-t border-border">
+                {row.getVisibleCells().map((cell) => (
+                  <td key={cell.id} className="px-4 py-3 text-foreground">
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </td>
+                ))}
+              </tr>
+            ))
+          )}
         </tbody>
       </table>
     </div>

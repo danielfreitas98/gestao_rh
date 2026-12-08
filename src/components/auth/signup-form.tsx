@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +29,9 @@ export function SignUpForm({ configured }: { configured: boolean }) {
         data.set("fullName", values.fullName);
         data.set("email", values.email);
         data.set("password", values.password);
-        action(data);
+        startTransition(() => {
+          action(data);
+        });
       })}
       noValidate
     >

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const publicEnvSchema = z.object({
   url: z.url(),
-  anonKey: z.string().min(20),
+  publishableKey: z.string().min(20),
 });
 
 export class SupabaseConfigError extends Error {
@@ -14,8 +14,11 @@ export class SupabaseConfigError extends Error {
 
 export function getPublicEnv() {
   const parsed = publicEnvSchema.safeParse({
-    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
+    publishableKey:
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   });
 
   if (!parsed.success) {
@@ -25,7 +28,7 @@ export function getPublicEnv() {
   return {
     ok: true as const,
     url: parsed.data.url,
-    anonKey: parsed.data.anonKey,
+    publishableKey: parsed.data.publishableKey,
   };
 }
 
@@ -36,8 +39,8 @@ export function getAppUrl() {
   return null;
 }
 
-/** Nomes que nunca podem ir ao browser. A service role não usa prefixo público. */
-export const SERVER_ONLY_ENV_NAMES = ["SUPABASE_SERVICE_ROLE_KEY"] as const;
+/** Nomes que nunca podem ir ao browser. A chave secreta não usa prefixo público. */
+export const SERVER_ONLY_ENV_NAMES = ["SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY"] as const;
 
 export function isPublicEnvName(name: string) {
   return name.startsWith("NEXT_PUBLIC_");

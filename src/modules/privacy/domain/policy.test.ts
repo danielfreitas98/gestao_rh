@@ -23,6 +23,7 @@ describe("classificação de dados", () => {
 
   it("não armazena conteúdo de saúde nem motivo no bloqueio de escala", () => {
     expect(fieldPolicies.healthContent.storage).toBe("not-stored");
+    expect(fieldPolicies.punchPhoto.storage).toBe("not-stored");
     expect(unavailabilityFields).not.toContain("reason");
     expect(
       assertScheduleBlock({
