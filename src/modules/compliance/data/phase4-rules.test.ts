@@ -60,6 +60,7 @@ describe("usuários e catálogo de conformidade", () => {
       "supabase/migrations/20261208064000_organization_invites.sql",
       "supabase/migrations/20261208070000_compliance.sql",
       "supabase/migrations/20261208120000_jornada_5x2.sql",
+      "supabase/migrations/20261208140000_ec141_conformidade.sql",
     ]) {
       await db.exec(readFileSync(path.join(root, file), "utf8"));
     }
@@ -158,7 +159,15 @@ describe("usuários e catálogo de conformidade", () => {
       "select public.adopt_jornada_5x2($1::uuid) as adopted",
       [organizationId],
     );
-    expect(jornada.rows[0].adopted).toBe(3);
+    const dailyPhase = await db.query<{ max_minutes: number; legal_basis: string }>(`
+      select (parameters ->> 'maxMinutes')::int as max_minutes, legal_basis
+      from public.legal_rule_versions
+      where id = '11111111-1111-4111-8111-000000000024'
+    `);
+    expect(dailyPhase.rows[0].max_minutes).toBe(480);
+    expect(dailyPhase.rows[0].legal_basis).toContain("EC 141/2026");
+
+    expect(jornada.rows[0].adopted).toBe(4);
     const repeated = await db.query<{ adopted: number }>(
       "select public.adopt_jornada_5x2($1::uuid) as adopted",
       [organizationId],

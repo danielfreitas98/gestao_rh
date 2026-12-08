@@ -2,6 +2,7 @@ import "server-only";
 
 import type { createClient } from "@/lib/supabase/server";
 import { describeParameters } from "@/modules/compliance/domain/bundle";
+import { ec141VersionIds, isEc141Version } from "@/modules/compliance/domain/ec141";
 import type { AdoptedRule, AnalysisAssignment, AnalysisInput } from "@/modules/compliance/domain/engine";
 import { legalMeterCodes, type LegalMeterCode } from "@/modules/compliance/domain/parameters";
 import type { CatalogRule, OccurrenceView } from "@/modules/compliance/domain/view";
@@ -26,7 +27,7 @@ export async function loadComplianceHome(supabase: Client, organizationId: strin
     supabase
       .from("legal_rule_versions")
       .select("id, parameters, legal_basis, approval_status, valid_from, valid_to, legal_rules(code, name, organization_id)")
-      .limit(40),
+      .in("id", [...ec141VersionIds]),
     supabase.from("organization_rule_adoptions").select("rule_version_id, severity, status").eq("organization_id", organizationId).eq("status", "active"),
     supabase.from("holidays").select("id, holiday_date, name, establishment_id").eq("organization_id", organizationId).order("holiday_date").limit(80),
     supabase.from("establishments").select("id, name").eq("organization_id", organizationId).order("name"),
@@ -52,13 +53,16 @@ export async function loadComplianceHome(supabase: Client, organizationId: strin
   const catalog: CatalogRule[] = [];
   for (const row of rules.data ?? []) {
     const rule = one(row.legal_rules as Embedded<{ code: string; name: string; organization_id: string | null }>);
-    if (!rule || rule.organization_id || !(legalMeterCodes as readonly string[]).includes(rule.code)) continue;
+    if (!rule || rule.organization_id || !isEc141Version(row.id as string)) continue;
+    if (!(legalMeterCodes as readonly string[]).includes(rule.code)) continue;
     catalog.push({
       versionId: row.id as string,
       code: rule.code,
       name: rule.name,
       basis: row.legal_basis as string,
       parameters: describeParameters(row.parameters),
+      validFrom: String(row.valid_from).slice(0, 10),
+      validTo: row.valid_to ? String(row.valid_to).slice(0, 10) : null,
       adopted: adopted.has(row.id as string),
       severity: adopted.get(row.id as string) ?? null,
     });
@@ -66,14 +70,17 @@ export async function loadComplianceHome(supabase: Client, organizationId: strin
   catalog.sort((left, right) => {
     const byCode = legalMeterCodes.indexOf(left.code as LegalMeterCode) - legalMeterCodes.indexOf(right.code as LegalMeterCode);
     if (byCode !== 0) return byCode;
-    return left.basis.localeCompare(right.basis, "pt-BR");
+    return left.validFrom.localeCompare(right.validFrom);
   });
+  const present = new Set(catalog.map((rule) => rule.versionId));
 
   const establishmentNames = new Map((establishments.data ?? []).map((row) => [row.id as string, row.name as string]));
   return {
     missing: false as const,
     failed: false as const,
     catalog,
+    phasesReady: ec141VersionIds.slice(0, 3).every((id) => present.has(id)),
+    dailyReady: present.has(ec141VersionIds[3]),
     holidays: (holidays.data ?? []).map((row) => ({
       id: row.id as string,
       date: String(row.holiday_date).slice(0, 10),

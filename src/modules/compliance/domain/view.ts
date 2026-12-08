@@ -15,6 +15,8 @@ export type CatalogRule = {
   name: string;
   basis: string;
   parameters: string;
+  validFrom: string;
+  validTo: string | null;
   adopted: boolean;
   severity: string | null;
 };

@@ -2,7 +2,7 @@ import { compareAttendance, type RealizedContext } from "@/modules/attendance/do
 import { addIsoDays, eachIsoDate, restMinutes, weekdayIndex } from "@/modules/schedules/domain/time";
 
 import { distributeBreak, longestRestMinutes, nightMinutesByDate, presenceByLocalDate } from "./intervals";
-import { isLegalMeterCode, meterLabels, parseMeterParameters, type LegalMeterCode, type MeterParameters } from "./parameters";
+import { isLegalMeterCode, legalMeterCodes, meterLabels, parseMeterParameters, type LegalMeterCode, type MeterParameters } from "./parameters";
 
 export type Severity = "info" | "attention" | "critical";
 export type OccurrenceClass = "labor_rule" | "contract" | "allocation" | "parameterization" | "adoption_conflict" | "attendance";
@@ -38,6 +38,7 @@ export type AnalysisInput = {
   establishmentId: string;
   contracts: { employeeId: string; weeklyMinutes: number; validFrom: string; validTo: string | null }[];
   realized?: RealizedContext;
+  meters?: readonly LegalMeterCode[];
 };
 
 export type OccurrenceDraft = {
@@ -104,11 +105,13 @@ function breakExceedsPresence(item: AnalysisAssignment, timeZone: string) {
 }
 
 export function analyze(input: AnalysisInput): { ok: true; occurrences: OccurrenceDraft[] } | { ok: false; message: string } {
+  const meterSet = new Set<string>(input.meters ?? legalMeterCodes);
   const ready: ReadyRule[] = [];
   for (const adoption of input.adoptions) {
     if (!isLegalMeterCode(adoption.code)) {
       return { ok: false, message: `O parâmetro da regra ${adoption.name} não passou na validação. Nenhuma ocorrência foi gravada.` };
     }
+    if (!meterSet.has(adoption.code)) continue;
     const overrideRecord = adoption.overrides;
     const useOverride =
       overrideRecord != null &&
@@ -124,7 +127,8 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
   const occurrences: OccurrenceDraft[] = [];
   const employees = [...new Map(input.assignments.map((item) => [item.employeeId, item.employeeName])).entries()];
 
-  for (const code of ["daily_work_minutes", "weekly_work_minutes", "intra_shift_break", "inter_shift_rest", "weekly_rest", "sunday_work", "holiday_work", "night_work_window", "consecutive_work_days"] as const) {
+  for (const code of legalMeterCodes) {
+    if (!meterSet.has(code)) continue;
     const anyCover = eachIsoDate(input.periodStart, input.periodEnd).some((date) => effective(ready, code, date).kind !== "missing");
     if (!anyCover) {
       occurrences.push({

@@ -8,6 +8,7 @@ import { readText, type FormState } from "@/lib/forms/state";
 import { databaseMessage, loadWorkspace } from "@/modules/companies/data/workspace";
 import { loadRealizedContext } from "@/modules/attendance/data/attendance";
 import { readAnalysisInput } from "@/modules/compliance/data/compliance";
+import { constitutionalInput } from "@/modules/compliance/domain/ec141";
 import { analyze } from "@/modules/compliance/domain/engine";
 
 async function readyWorkspace() {
@@ -17,22 +18,6 @@ async function readyWorkspace() {
     return { workspace: null, state: { status: "error", message: "Selecione a empresa antes de continuar." } as FormState };
   }
   return { workspace, state: null };
-}
-
-export async function adoptBundleAction(_state: FormState, formData: FormData): Promise<FormState> {
-  void formData;
-  const gate = await readyWorkspace();
-  if (!gate.workspace?.organization || !gate.workspace.permissions) return gate.state ?? { status: "error", message: "Selecione a empresa antes de continuar." };
-  if (!gate.workspace.permissions.adoptRules) return { status: "error", message: "Você não tem permissão para adotar regras." };
-
-  const adopted = await gate.workspace.supabase.rpc("adopt_standard_bundle", { target_org: gate.workspace.organization.id });
-  if (adopted.error) return { status: "error", message: databaseMessage(adopted.error) };
-
-  revalidatePath("/conformidade");
-  return {
-    status: "success",
-    message: adopted.data === 0 ? "O bundle já estava adotado nesta empresa." : "Bundle adotado. As regras passam a valer nesta empresa.",
-  };
 }
 
 export async function adoptJornadaAction(_state: FormState, formData: FormData): Promise<FormState> {
@@ -47,7 +32,7 @@ export async function adoptJornadaAction(_state: FormState, formData: FormData):
   revalidatePath("/conformidade");
   return {
     status: "success",
-    message: adopted.data === 0 ? "A jornada 5x2 já estava adotada nesta empresa." : "Jornada 5x2 adotada. As fases passam a valer nesta empresa.",
+    message: adopted.data === 0 ? "A EC 141/2026 já estava adotada nesta empresa." : "EC 141/2026 adotada. As escalas desta empresa passam a ser lidas por essas fases.",
   };
 }
 
@@ -113,7 +98,8 @@ export async function runComplianceAction(_state: FormState, formData: FormData)
 
   const realized = await loadRealizedContext(gate.workspace.supabase, gate.workspace.organization.id, loaded.input.periodStart, loaded.input.periodEnd);
   if (!realized.missing && realized.failed) return { status: "error", message: "Não foi possível ler as marcações para a análise." };
-  const result = analyze(realized.context ? { ...loaded.input, realized: realized.context } : loaded.input);
+  const reading = constitutionalInput(realized.context ? { ...loaded.input, realized: realized.context } : loaded.input);
+  const result = analyze(reading);
   let rulesAsOf: string;
   try {
     rulesAsOf = Temporal.Now.zonedDateTimeISO(loaded.input.timeZone).toPlainDate().toString();

@@ -1,5 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
+import { constitutionalInput } from "@/modules/compliance/domain/ec141";
 import { analyze, type AdoptedRule, type AnalysisAssignment, type AnalysisInput } from "@/modules/compliance/domain/engine";
 import { meterLabels, type LegalMeterCode } from "@/modules/compliance/domain/parameters";
 
@@ -316,5 +317,80 @@ describe("motor de conformidade", () => {
     expect(codes(sixByOne, "weekly_work_minutes", "adoption_conflict")).toHaveLength(0);
     expect(codes(fiveByTwo, "weekly_rest", "labor_rule")).toHaveLength(0);
     expect(codes(fiveByTwo, "weekly_work_minutes", "labor_rule")).toHaveLength(0);
+  });
+
+  it("na leitura da EC 141 ignora o teto antigo e só mede as fases constitucionais", () => {
+    const week = {
+      periodStart: "2026-12-20",
+      periodEnd: "2026-12-26",
+    };
+    const sixDays = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"].map((date) =>
+      shift(date, 8, date, 17, 60),
+    );
+    const oldOnly = analyze(
+      constitutionalInput(
+        input({
+          ...week,
+          assignments: sixDays,
+          adoptions: [
+            adoption("weekly_work_minutes", { maxMinutes: 2640, weekStartWeekday: 0 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000012",
+            }),
+            adoption("night_work_window", { startMinute: 22 * 60, endMinute: 5 * 60, flagAboveMinutes: 0 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000018",
+              severity: "attention",
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(oldOnly.ok).toBe(true);
+    if (!oldOnly.ok) return;
+    expect(oldOnly.occurrences.some((item) => item.class === "labor_rule")).toBe(false);
+    expect(
+      oldOnly.occurrences
+        .filter((item) => item.class === "parameterization" && item.code !== "contract_weekly_divergence")
+        .map((item) => item.code)
+        .sort(),
+    ).toEqual(["daily_work_minutes", "weekly_rest", "weekly_work_minutes"]);
+
+    const adopted = analyze(
+      constitutionalInput(
+        input({
+          ...week,
+          assignments: sixDays,
+          adoptions: [
+            adoption("weekly_work_minutes", { maxMinutes: 2640, weekStartWeekday: 0 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000012",
+              priority: 100,
+            }),
+            adoption("weekly_work_minutes", { maxMinutes: 2520, weekStartWeekday: 0 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000021",
+              priority: 200,
+              validFrom: "2026-12-16",
+              validTo: "2027-12-15",
+            }),
+            adoption("weekly_rest", { minimumHours: 24, weekStartWeekday: 0, minimumDays: 2 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000023",
+              validFrom: "2026-12-16",
+              severity: "attention",
+            }),
+            adoption("daily_work_minutes", { maxMinutes: 480 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000024",
+              validFrom: "2026-12-16",
+            }),
+            adoption("consecutive_work_days", { maxDays: 6 }, {
+              ruleVersionId: "11111111-1111-4111-8111-000000000019",
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(adopted.ok).toBe(true);
+    if (!adopted.ok) return;
+    expect(codes(adopted, "weekly_work_minutes", "labor_rule").length).toBeGreaterThan(0);
+    expect(codes(adopted, "weekly_rest", "labor_rule").some((item) => item.measured.restDays === 1)).toBe(true);
+    expect(codes(adopted, "daily_work_minutes", "labor_rule")).toHaveLength(0);
+    expect(adopted.occurrences.some((item) => item.code === "consecutive_work_days" || item.code === "night_work_window")).toBe(false);
   });
 });

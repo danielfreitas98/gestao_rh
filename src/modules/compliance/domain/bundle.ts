@@ -27,6 +27,9 @@ export function describeParameters(parameters: unknown) {
       const label = parameterLabels[key] ?? key;
       if (key === "policy" && typeof value === "string") return `${label}: ${policyLabels[value] ?? value}`;
       if (key === "weekStartWeekday" && typeof value === "number") return `${label}: ${weekdayLabels[value] ?? value}`;
+      if ((key === "maxMinutes" || key === "minimumMinutes") && typeof value === "number" && value > 0 && value % 60 === 0) {
+        return `${label.replace("em minutos", "em horas")}: ${value / 60}`;
+      }
       if ((key === "startMinute" || key === "endMinute") && typeof value === "number") {
         const hour = Math.floor(value / 60);
         const minute = value % 60;
