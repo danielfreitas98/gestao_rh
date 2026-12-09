@@ -51,7 +51,7 @@ function currentVersion(versions: VersionRow[]) {
 export async function listSchedules(supabase: Client, organizationId: string) {
   const listed = await supabase
     .from("schedules")
-    .select("id, name, pattern, establishments(name), schedule_versions(version_number, status, period_start, period_end)")
+    .select("id, name, pattern, establishments(name), schedule_versions(id, version_number, status, period_start, period_end)")
     .eq("organization_id", organizationId)
     .order("name");
 
@@ -60,20 +60,24 @@ export async function listSchedules(supabase: Client, organizationId: string) {
   }
 
   const items = (listed.data ?? []).map((row) => {
-    const versions = (row.schedule_versions ?? []) as Pick<VersionRow, "version_number" | "status" | "period_start" | "period_end">[];
+    const versions = (row.schedule_versions ?? []) as Pick<VersionRow, "id" | "version_number" | "status" | "period_start" | "period_end">[];
     const draft = versions.find((version) => version.status === "draft");
     const published = versions
       .filter((version) => version.status === "published")
       .sort((left, right) => right.version_number - left.version_number)[0];
-    const visible = draft ?? published ?? null;
+    const visible = published ?? draft ?? null;
     const establishment = first(row.establishments as Embedded<{ name: string }>);
     return {
       id: row.id as string,
       name: row.name as string,
       patternLabel: patternLabels[(row.pattern as SchedulePatternName) ?? "custom_cycle"] ?? "Escala",
       establishmentName: establishment?.name ?? "Estabelecimento",
-      statusLabel: statusLabel(visible),
+      statusLabel: published ? statusLabel(published) : statusLabel(draft ?? null),
       periodLabel: visible ? `${formatIsoDate(visible.period_start)} – ${formatIsoDate(visible.period_end)}` : "—",
+      periodStart: published ? String(published.period_start).slice(0, 10) : null,
+      periodEnd: published ? String(published.period_end).slice(0, 10) : null,
+      publishedVersionId: published?.id ?? null,
+      draftVersionId: draft?.id ?? null,
     };
   });
 

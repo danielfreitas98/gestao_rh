@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fieldErrorsFrom, formatIsoDate, readText, type FormState } from "@/lib/forms/state";
 import { databaseMessage, loadWorkspace } from "@/modules/companies/data/workspace";
-import { loadActiveAdoptions } from "@/modules/compliance/data/compliance";
+import { statutoryAdoptions } from "@/modules/compliance/domain/statute";
 import { generateScheduleDays } from "@/modules/schedules/domain/cycle";
 import { proposeAutomaticSchedule } from "@/modules/schedules/domain/proposal";
 import { scheduleDraftSchema, schedulePatternSchema } from "@/modules/schedules/domain/schemas";
@@ -53,8 +53,12 @@ export async function createScheduleAction(_state: FormState, formData: FormData
   const generated = generateScheduleDays(pattern.data, parsed.data.periodStart, parsed.data.periodEnd);
   if (!generated.ok) return { status: "error", message: generated.message };
 
+  const intent = readText(formData, "intent") === "publish" ? "publish" : "draft";
   const gate = await draftingWorkspace();
   if (!gate.workspace || !gate.workspace.organization) return gate.state ?? { status: "error", message: "Selecione a empresa antes de continuar." };
+  if (intent === "publish" && !gate.workspace.permissions?.publishSchedule) {
+    return { status: "error", message: "Somente administrador e gestor de RH publicam a escala." };
+  }
 
   const created = await gate.workspace.supabase.rpc("create_schedule_draft", {
     payload: {
@@ -81,6 +85,29 @@ export async function createScheduleAction(_state: FormState, formData: FormData
   });
   if (created.error || !created.data) {
     return { status: "error", message: databaseMessage(created.error ?? {}) };
+  }
+
+  if (intent === "publish") {
+    const version = await gate.workspace.supabase
+      .from("schedule_versions")
+      .select("id")
+      .eq("schedule_id", created.data)
+      .eq("organization_id", gate.workspace.organization.id)
+      .eq("status", "draft")
+      .maybeSingle();
+    if (!version.error && version.data) {
+      const published = await gate.workspace.supabase
+        .from("schedule_versions")
+        .update({
+          status: "published",
+          published_at: new Date().toISOString(),
+          published_by: gate.workspace.userId,
+        })
+        .eq("id", version.data.id)
+        .eq("organization_id", gate.workspace.organization.id)
+        .eq("status", "draft");
+      if (published.error) return { status: "error", message: databaseMessage(published.error) };
+    }
   }
 
   revalidatePath("/escalas");
@@ -163,6 +190,19 @@ export async function reviseScheduleAction(_state: FormState, formData: FormData
   redirect(`/escalas/${scheduleId}`);
 }
 
+export async function deleteScheduleDraftAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const gate = await draftingWorkspace();
+  if (!gate.workspace?.organization) return gate.state ?? { status: "error", message: "Selecione a empresa antes de continuar." };
+
+  const scheduleId = readText(formData, "scheduleId");
+  const removed = await gate.workspace.supabase.rpc("delete_schedule_draft", { target_schedule: scheduleId });
+  if (removed.error) return { status: "error", message: databaseMessage(removed.error) };
+
+  revalidatePath("/escalas");
+  revalidatePath(`/escalas/${scheduleId}`);
+  redirect("/escalas");
+}
+
 export async function createAutomaticScheduleAction(_state: FormState, formData: FormData): Promise<FormState> {
   const parsed = scheduleDraftSchema.pick({ establishmentId: true, periodStart: true, periodEnd: true }).safeParse({
     establishmentId: readText(formData, "establishmentId"),
@@ -174,13 +214,11 @@ export async function createAutomaticScheduleAction(_state: FormState, formData:
   }
   const startMinute = clockToMinutes(readText(formData, "start"));
   if (startMinute == null) return { status: "error", message: "Informe o horário de entrada." };
+  const coverage = readText(formData, "coverage") === "all_days" ? "all_days" : "weekdays";
+  const minimumOnDuty = Number(readText(formData, "minimumOnDuty"));
 
   const gate = await draftingWorkspace();
   if (!gate.workspace?.organization) return gate.state ?? { status: "error", message: "Selecione a empresa antes de continuar." };
-
-  const adoptions = await loadActiveAdoptions(gate.workspace.supabase, gate.workspace.organization.id);
-  if ("missing" in adoptions) return { status: "error", message: "Aplique a migration de conformidade no Supabase antes de continuar." };
-  if ("failed" in adoptions) return { status: "error", message: "Não foi possível ler as regras adotadas." };
 
   const roster = await loadProposalEmployees(
     gate.workspace.supabase,
@@ -197,8 +235,10 @@ export async function createAutomaticScheduleAction(_state: FormState, formData:
     periodStart: parsed.data.periodStart,
     periodEnd: parsed.data.periodEnd,
     startMinute,
-    adoptions: adoptions.adoptions,
+    adoptions: statutoryAdoptions(),
     employees: roster.employees,
+    coverage,
+    minimumOnDuty,
   });
   if (!proposed.ok) return { status: "error", message: proposed.message };
 

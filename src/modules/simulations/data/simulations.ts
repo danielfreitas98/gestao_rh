@@ -2,6 +2,7 @@ import "server-only";
 
 import type { createClient } from "@/lib/supabase/server";
 import { isComplianceSchemaMissing, readAnalysisInput } from "@/modules/compliance/data/compliance";
+import { withStatute } from "@/modules/compliance/domain/statute";
 import type { SimulationShift } from "@/modules/simulations/domain/input";
 import type { BaselineAssignment, HireEdit, ShiftEdit, WorkSlot } from "@/modules/simulations/domain/simulate";
 
@@ -113,8 +114,8 @@ export async function loadSimulationSource(supabase: Client, organizationId: str
       baseline,
       slots,
       shifts: shiftRows,
-      adoptions: legal.input.adoptions,
-      holidays: legal.input.holidays,
+      adoptions: withStatute(legal.input).adoptions,
+      holidays: withStatute(legal.input).holidays,
       contracts: legal.input.contracts,
     },
   };

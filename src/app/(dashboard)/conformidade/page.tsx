@@ -1,25 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { OrganizationPicker } from "@/components/company/organization-picker";
-import { AdoptJornadaButton, AnalysisForm, DeleteHolidayButton, HolidayForm } from "@/components/compliance/compliance-forms";
-import type { CatalogRule } from "@/modules/compliance/domain/view";
+import { DeleteHolidayButton, HolidayForm } from "@/components/compliance/compliance-forms";
+import { OccurrenceTable } from "@/components/compliance/occurrence-table";
 import { formatIsoDate } from "@/lib/forms/state";
 import { loadWorkspace } from "@/modules/companies/data/workspace";
-import { loadComplianceHome } from "@/modules/compliance/data/compliance";
+import { loadComplianceHome, loadPublishedReadings, statuteRows } from "@/modules/compliance/data/compliance";
 
 export const dynamic = "force-dynamic";
-
-const severityLabels: Record<string, string> = {
-  info: "informação",
-  attention: "atenção",
-  critical: "crítica",
-};
-
-function validity(rule: CatalogRule) {
-  const from = formatIsoDate(rule.validFrom);
-  if (!rule.validTo) return `A partir de ${from}`;
-  return `${from} a ${formatIsoDate(rule.validTo)}`;
-}
 
 export default async function CompliancePage() {
   const workspace = await loadWorkspace();
@@ -43,54 +31,62 @@ export default async function CompliancePage() {
   const home = await loadComplianceHome(workspace.supabase, workspace.organization.id);
   if (home.missing) return <p className="text-sm">Aplique a migration de conformidade no Supabase antes de continuar.</p>;
   if (home.failed) return <p className="text-sm">Não foi possível ler a conformidade.</p>;
-  const canAdopt = workspace.permissions.adoptRules;
-  const canRun = workspace.permissions.runCompliance;
+  const readings = await loadPublishedReadings(workspace.supabase, workspace.organization.id);
+  const catalog = statuteRows();
+  const canEditHolidays = workspace.permissions.adoptRules;
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Conformidade</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          A escala é organizada pela Emenda Constitucional nº 141/2026. A duração normal é de 8 horas por dia. De 16/12/2026 a 15/12/2027 o teto semanal é de 42 horas. A partir de 16/12/2027, o teto é de 40 horas. Cada semana tem dois repousos, um deles de preferência no domingo. Os contratos em vigor entram nessa medida com o salário preservado.
+          A leitura usa a CLT e a EC 141/2026 pela data da escala publicada. Até 15/12/2026 valem 8 horas, 44 horas semanais e um descanso de 24 horas. De 16/12/2026 a 15/12/2027, 8h24, 42 horas e dois descansos. A partir de 16/12/2027, 8 horas, 40 horas e dois descansos. O intervalo, o descanso entre jornadas, o domingo, o feriado e a hora noturna entram na mesma conta.
         </p>
       </div>
 
       <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-medium">EC 141/2026</h2>
-          {canAdopt ? <AdoptJornadaButton /> : null}
-        </div>
-        {home.phasesReady ? null : (
-          <p className="text-sm">Aplique a migration da jornada 5x2 no Supabase antes de continuar.</p>
-        )}
-        {home.phasesReady && !home.dailyReady ? (
-          <p className="text-sm">Aplique a migration da EC 141/2026 no Supabase para a duração de 8 horas diárias entrar nesta leitura.</p>
+        <h2 className="text-lg font-medium">Escalas publicadas</h2>
+        {readings.failed ? <p className="text-sm">Não foi possível ler as escalas publicadas.</p> : null}
+        {!readings.failed && readings.readings.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nenhuma escala publicada. A leitura começa quando uma versão é publicada. <Link href="/escalas">Abrir escalas</Link>
+          </p>
         ) : null}
+        {readings.readings.map((reading) => (
+          <article key={reading.id} className="space-y-3 rounded-lg border border-border bg-card p-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 className="text-base font-medium">{reading.title}</h3>
+                <p className="text-sm text-muted-foreground">{reading.period}</p>
+              </div>
+              <p className="text-sm">{reading.failed ? "A leitura não fechou." : reading.laborCount === 0 ? "Dentro das regras medidas." : `${reading.laborCount} pontos fora da regra.`}</p>
+            </div>
+            {reading.occurrences.length > 0 ? <OccurrenceTable rows={reading.occurrences} /> : null}
+          </article>
+        ))}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-medium">Regras em vigor</h2>
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <table className="w-full text-sm">
-            <caption className="sr-only">Fases da EC 141/2026</caption>
+            <caption className="sr-only">Regras da CLT e da EC 141/2026</caption>
             <thead className="bg-muted text-left text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Regra</th>
                 <th className="px-4 py-3 font-medium">Vigência</th>
                 <th className="px-4 py-3 font-medium">Parâmetros</th>
-                <th className="px-4 py-3 font-medium">Adoção</th>
               </tr>
             </thead>
             <tbody>
-              {home.catalog.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-4 py-6 text-muted-foreground">Nenhuma fase da EC 141/2026 no catálogo.</td>
-                </tr>
-              ) : home.catalog.map((rule) => (
+              {catalog.map((rule) => (
                 <tr key={rule.versionId} className="border-t border-border align-top">
                   <td className="px-4 py-3">
                     <span className="block font-medium">{rule.name}</span>
                     <span className="mt-1 block text-muted-foreground">{rule.basis}</span>
                   </td>
-                  <td className="px-4 py-3">{validity(rule)}</td>
+                  <td className="px-4 py-3">{rule.validTo ? `${formatIsoDate(rule.validFrom)} a ${formatIsoDate(rule.validTo)}` : `A partir de ${formatIsoDate(rule.validFrom)}`}</td>
                   <td className="px-4 py-3">{rule.parameters}</td>
-                  <td className="px-4 py-3">{rule.adopted ? `Adotada · ${severityLabels[rule.severity ?? ""] ?? rule.severity}` : "Pendente"}</td>
                 </tr>
               ))}
             </tbody>
@@ -99,38 +95,17 @@ export default async function CompliancePage() {
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-medium">Feriados</h2>
-        {canAdopt ? <HolidayForm establishments={home.establishments} /> : null}
-        {home.holidays.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum feriado cadastrado.</p> : (
+        <h2 className="text-lg font-medium">Feriados da empresa</h2>
+        <p className="text-sm text-muted-foreground">Os feriados nacionais fixos e a Sexta-feira da Paixão já entram na leitura. Aqui ficam os feriados locais.</p>
+        {canEditHolidays ? <HolidayForm establishments={home.establishments} /> : null}
+        {home.holidays.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum feriado local cadastrado.</p> : (
           <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {home.holidays.map((holiday) => (
               <li key={holiday.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span className="text-sm">
                   {formatIsoDate(holiday.date)} · {holiday.name} · {holiday.establishmentName}
                 </span>
-                {canAdopt ? <DeleteHolidayButton holiday={holiday} /> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-lg font-medium">Análises</h2>
-        <p className="text-sm text-muted-foreground">
-          A leitura da escala usa as fases adotadas da EC 141/2026. Enquanto a adoção estiver pendente, a análise registra essa pendência.
-        </p>
-        {canRun ? <AnalysisForm versions={home.versions} /> : (
-          <p className="text-sm text-muted-foreground">A leitura está liberada. A execução fica com analista, gestor ou administrador.</p>
-        )}
-        {home.analyses.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma análise ainda.</p> : (
-          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-            {home.analyses.map((analysis) => (
-              <li key={analysis.id}>
-                <Link href={`/conformidade/${analysis.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60">
-                  <span className="text-sm font-medium">{analysis.label}</span>
-                  <span className="text-sm text-muted-foreground">{analysis.when}</span>
-                </Link>
+                {canEditHolidays ? <DeleteHolidayButton holiday={holiday} /> : null}
               </li>
             ))}
           </ul>

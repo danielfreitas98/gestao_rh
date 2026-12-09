@@ -61,6 +61,7 @@ describe("usuários e catálogo de conformidade", () => {
       "supabase/migrations/20261208070000_compliance.sql",
       "supabase/migrations/20261208120000_jornada_5x2.sql",
       "supabase/migrations/20261208140000_ec141_conformidade.sql",
+      "supabase/migrations/20261208210000_regras_em_vigor.sql",
     ]) {
       await db.exec(readFileSync(path.join(root, file), "utf8"));
     }
@@ -103,13 +104,14 @@ describe("usuários e catálogo de conformidade", () => {
   });
 
   it("grava o bundle pendente e só mede depois da adoção", async () => {
-    const daily = await db.query<{ parameters: { maxMinutes: number }; approval_status: string; legal_basis: string }>(`
+    const daily = await db.query<{ parameters: { maxMinutes: number; ordinaryMinutes: number }; approval_status: string; legal_basis: string }>(`
       select parameters, approval_status, legal_basis
       from public.legal_rule_versions
       where id = '11111111-1111-4111-8111-000000000011'
     `);
     expect(daily.rows[0].approval_status).toBe("pending_review");
-    expect(daily.rows[0].parameters.maxMinutes).toBe(480);
+    expect(daily.rows[0].parameters.maxMinutes).toBe(600);
+    expect(daily.rows[0].parameters.ordinaryMinutes).toBe(480);
 
     const consecutive = await db.query<{ legal_basis: string }>(`
       select legal_basis from public.legal_rule_versions
@@ -159,12 +161,17 @@ describe("usuários e catálogo de conformidade", () => {
       "select public.adopt_jornada_5x2($1::uuid) as adopted",
       [organizationId],
     );
-    const dailyPhase = await db.query<{ max_minutes: number; legal_basis: string }>(`
-      select (parameters ->> 'maxMinutes')::int as max_minutes, legal_basis
+    const dailyPhase = await db.query<{ max_minutes: number; ordinary_minutes: number; valid_to: string; legal_basis: string }>(`
+      select (parameters ->> 'maxMinutes')::int as max_minutes,
+             (parameters ->> 'ordinaryMinutes')::int as ordinary_minutes,
+             valid_to::text,
+             legal_basis
       from public.legal_rule_versions
       where id = '11111111-1111-4111-8111-000000000024'
     `);
-    expect(dailyPhase.rows[0].max_minutes).toBe(480);
+    expect(dailyPhase.rows[0].max_minutes).toBe(624);
+    expect(dailyPhase.rows[0].ordinary_minutes).toBe(504);
+    expect(dailyPhase.rows[0].valid_to).toBe("2027-12-15");
     expect(dailyPhase.rows[0].legal_basis).toContain("EC 141/2026");
 
     expect(jornada.rows[0].adopted).toBe(4);

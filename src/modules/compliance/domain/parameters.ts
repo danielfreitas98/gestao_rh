@@ -39,9 +39,16 @@ export const meterLabels: Record<
 
 const policy = z.enum(["allowed", "conditional", "forbidden"]);
 const weekday = z.number().int().min(0).max(6);
+const threshold = z.enum(["at_least", "above"]);
+const breakBasis = z.enum(["presence", "work"]);
 
 const schemas = {
-  daily_work_minutes: z.object({ maxMinutes: z.number().int().positive().max(1440) }),
+  daily_work_minutes: z
+    .object({
+      maxMinutes: z.number().int().positive().max(1440),
+      ordinaryMinutes: z.number().int().positive().max(1440).optional(),
+    })
+    .refine((value) => value.ordinaryMinutes == null || value.ordinaryMinutes <= value.maxMinutes),
   weekly_work_minutes: z.object({
     maxMinutes: z.number().int().positive().max(10080),
     weekStartWeekday: weekday,
@@ -49,12 +56,18 @@ const schemas = {
   intra_shift_break: z.object({
     minimumMinutes: z.number().int().min(0).max(720),
     appliesFromMinutes: z.number().int().positive().max(1440),
+    appliesWhen: threshold.optional(),
+    measuredOn: breakBasis.optional(),
+    shortMinimumMinutes: z.number().int().min(0).max(720).optional(),
+    shortAppliesAboveMinutes: z.number().int().min(0).max(1440).optional(),
+    maximumMinutes: z.number().int().positive().max(720).optional(),
   }),
   inter_shift_rest: z.object({ minimumMinutes: z.number().int().positive().max(2880) }),
   weekly_rest: z.object({
     minimumHours: z.number().int().positive().max(168),
     weekStartWeekday: weekday,
     minimumDays: z.number().int().min(1).max(7).optional(),
+    preferSunday: z.boolean().optional(),
   }),
   sunday_work: z.object({ policy }),
   holiday_work: z.object({ policy }),
@@ -63,6 +76,7 @@ const schemas = {
       startMinute: z.number().int().min(0).max(1439),
       endMinute: z.number().int().min(0).max(1439),
       flagAboveMinutes: z.number().int().min(0).max(1440),
+      countsReducedHour: z.boolean().optional(),
     })
     .refine((value) => value.startMinute !== value.endMinute),
   consecutive_work_days: z.object({ maxDays: z.number().int().positive().max(31) }),

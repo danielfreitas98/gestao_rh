@@ -58,6 +58,7 @@ export default async function NewSchedulePage() {
           }))}
           periodStart={today}
           periodEnd={addIsoDays(today, 27)}
+          canPublish={workspace.permissions.publishSchedule}
         />
       )}
     </div>

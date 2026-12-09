@@ -38,10 +38,12 @@ export function ScheduleWizard({
   establishments,
   periodStart,
   periodEnd,
+  canPublish,
 }: {
   establishments: { id: string; name: string; timezone: string }[];
   periodStart: string;
   periodEnd: string;
+  canPublish: boolean;
 }) {
   const [state, action, pending] = useActionState(createScheduleAction, idleFormState);
   const [choice, setChoice] = useState<SchedulePatternName>("weekly_5x2");
@@ -119,6 +121,8 @@ export function ScheduleWizard({
         }
         setLocalMessage("");
         const data = new FormData(event.currentTarget);
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        if (submitter instanceof HTMLButtonElement && submitter.name) data.set(submitter.name, submitter.value);
         data.set("pattern", JSON.stringify(nextPattern));
         startTransition(() => action(data));
       }}
@@ -468,9 +472,16 @@ export function ScheduleWizard({
         ) : null}
       </div>
 
-      <Button type="submit" disabled={pending || !preview?.ok}>
-        {pending ? "Gerando..." : "Gerar rascunho"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" name="intent" value="draft" disabled={pending || !preview?.ok}>
+          {pending ? "Gerando..." : "Salvar rascunho"}
+        </Button>
+        {canPublish ? (
+          <Button type="submit" name="intent" value="publish" variant="outline" disabled={pending || !preview?.ok}>
+            Publicar
+          </Button>
+        ) : null}
+      </div>
     </form>
   );
 }

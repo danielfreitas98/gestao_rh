@@ -3,7 +3,8 @@ import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { describeParameters } from "@/modules/compliance/domain/bundle";
 import { ec141VersionIds, isEc141Version } from "@/modules/compliance/domain/ec141";
-import type { AdoptedRule, AnalysisAssignment, AnalysisInput } from "@/modules/compliance/domain/engine";
+import { analyze, type AdoptedRule, type AnalysisAssignment, type AnalysisInput } from "@/modules/compliance/domain/engine";
+import { statutoryAdoptions, withStatute } from "@/modules/compliance/domain/statute";
 import { legalMeterCodes, type LegalMeterCode } from "@/modules/compliance/domain/parameters";
 import type { CatalogRule, OccurrenceView } from "@/modules/compliance/domain/view";
 
@@ -279,6 +280,78 @@ export async function loadAnalysis(supabase: Client, organizationId: string, ana
     }),
   };
 }
+
+export async function loadPublishedReadings(supabase: Client, organizationId: string) {
+  const versions = await supabase
+    .from("schedule_versions")
+    .select("id, period_start, period_end, version_number, schedules!inner(name, organization_id)")
+    .eq("organization_id", organizationId)
+    .eq("status", "published")
+    .order("period_start", { ascending: false })
+    .limit(12);
+  if (versions.error) {
+    return { missing: isComplianceSchemaMissing(versions.error), failed: !isComplianceSchemaMissing(versions.error), readings: [] as PublishedReading[] };
+  }
+
+  const readings: PublishedReading[] = [];
+  for (const row of versions.data ?? []) {
+    const schedule = one(row.schedules as Embedded<{ name: string }>);
+    const loaded = await readAnalysisInput(supabase, organizationId, row.id as string);
+    if (loaded.error || !loaded.input) {
+      readings.push({
+        id: row.id as string,
+        title: `${schedule?.name ?? "Escala"} · versão ${row.version_number}`,
+        period: `${String(row.period_start).slice(0, 10)} – ${String(row.period_end).slice(0, 10)}`,
+        failed: true,
+        laborCount: 0,
+        occurrences: [],
+      });
+      continue;
+    }
+    const result = analyze(withStatute(loaded.input));
+    readings.push({
+      id: row.id as string,
+      title: `${schedule?.name ?? "Escala"} · versão ${row.version_number}`,
+      period: `${loaded.input.periodStart} – ${loaded.input.periodEnd}`,
+      failed: !result.ok,
+      laborCount: result.ok ? result.occurrences.filter((item) => item.class === "labor_rule" || item.class === "contract" || item.class === "allocation").length : 0,
+      occurrences: result.ok
+        ? result.occurrences.slice(0, 200).map((item, index) => ({
+            id: `${row.id}-${index}`,
+            employeeName: item.employeeName ?? "Empresa",
+            workDate: item.workDate ?? "—",
+            classCode: item.class,
+            severityCode: item.severity,
+            code: item.code,
+            message: item.message,
+            measured: measuredText(item.measured),
+          }))
+        : [],
+    });
+  }
+  return { missing: false, failed: false, readings };
+}
+
+export function statuteRows() {
+  return statutoryAdoptions().map((rule) => ({
+    versionId: rule.ruleVersionId,
+    code: rule.code,
+    name: rule.name,
+    basis: rule.legalBasis,
+    parameters: describeParameters(rule.parameters),
+    validFrom: rule.validFrom,
+    validTo: rule.validTo,
+  }));
+}
+
+export type PublishedReading = {
+  id: string;
+  title: string;
+  period: string;
+  failed: boolean;
+  laborCount: number;
+  occurrences: OccurrenceView[];
+};
 
 function measuredText(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "";

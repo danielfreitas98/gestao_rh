@@ -1,7 +1,7 @@
 import { compareAttendance, type RealizedContext } from "@/modules/attendance/domain/realized";
 import { addIsoDays, eachIsoDate, restMinutes, weekdayIndex } from "@/modules/schedules/domain/time";
 
-import { distributeBreak, longestRestMinutes, nightMinutesByDate, presenceByLocalDate } from "./intervals";
+import { distributeBreak, nightMinutesByDate, presenceByLocalDate, restCoversDate, weeklyRestGaps } from "./intervals";
 import { isLegalMeterCode, legalMeterCodes, meterLabels, parseMeterParameters, type LegalMeterCode, type MeterParameters } from "./parameters";
 
 export type Severity = "info" | "attention" | "critical";
@@ -178,15 +178,55 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
       });
     }
 
-    for (const [date, total] of totals) {
-      if (total.presence <= 0) continue;
+    const nightWork = nightWorkByDate(input, own, ready);
+    const journeys = new Map<string, number>();
+    for (const item of own) {
+      if (item.breakMinutes == null || breakExceedsPresence(item, input.timeZone)) continue;
+      const parts = presenceByLocalDate(item.startsAt, item.endsAt, input.timeZone);
+      const presence = parts.reduce((sum, part) => sum + part.minutes, 0);
+      const startDate = parts[0]?.date;
+      if (!startDate || presence <= 0 || startDate < input.periodStart || startDate > input.periodEnd) continue;
+      const decision = effective(ready, "night_work_window", startDate);
+      const nightMinutes =
+        decision.kind === "one" && (decision.rule.parameters as MeterParameters["night_work_window"]).countsReducedHour
+          ? nightMinutesByDate(
+              item.startsAt,
+              item.endsAt,
+              input.timeZone,
+              (decision.rule.parameters as MeterParameters["night_work_window"]).startMinute,
+              (decision.rule.parameters as MeterParameters["night_work_window"]).endMinute,
+            ).reduce((sum, part) => sum + part.minutes, 0)
+          : 0;
+      const work = presence - item.breakMinutes + Math.round((nightMinutes * (presence - item.breakMinutes)) / presence / 7);
+      journeys.set(startDate, (journeys.get(startDate) ?? 0) + work);
+    }
+    for (const [date, workMinutes] of journeys) {
       const daily = effective(ready, "daily_work_minutes", date);
       if (daily.kind === "conflict") {
         occurrences.push(conflict(employeeId, employeeName, date, "daily_work_minutes"));
-      } else if (daily.kind === "one" && total.work != null && total.work > (daily.rule.parameters as MeterParameters["daily_work_minutes"]).maxMinutes) {
-        occurrences.push(labor(employeeId, employeeName, date, daily.rule, { workMinutes: total.work }));
+        continue;
       }
+      if (daily.kind !== "one") continue;
+      const parameters = daily.rule.parameters as MeterParameters["daily_work_minutes"];
+      if (workMinutes > parameters.maxMinutes) {
+        occurrences.push(labor(employeeId, employeeName, date, daily.rule, { workMinutes }));
+      } else if (parameters.ordinaryMinutes != null && workMinutes > parameters.ordinaryMinutes) {
+        occurrences.push({
+          employeeId,
+          employeeName,
+          workDate: date,
+          class: "labor_rule",
+          severity: "attention",
+          code: daily.rule.code,
+          ruleVersionId: daily.rule.ruleVersionId,
+          message: "A jornada passa da duração normal e permanece no limite de 2 horas extras da CLT, art. 59, que depende de acordo escrito.",
+          measured: { workMinutes, ordinaryMinutes: parameters.ordinaryMinutes, maxMinutes: parameters.maxMinutes },
+        });
+      }
+    }
 
+    for (const [date, total] of totals) {
+      if (total.presence <= 0) continue;
       const sunday = effective(ready, "sunday_work", date);
       if (sunday.kind === "conflict") occurrences.push(conflict(employeeId, employeeName, date, "sunday_work"));
       else if (sunday.kind === "one") flagPolicy(occurrences, employeeId, employeeName, date, sunday.rule, "Trabalho no domingo pede revisão.", "Trabalho no domingo.");
@@ -205,8 +245,33 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
       if (breakRule.kind === "conflict") occurrences.push(conflict(employeeId, employeeName, startDate, "intra_shift_break"));
       else if (breakRule.kind === "one" && item.breakMinutes != null && !breakExceedsPresence(item, input.timeZone)) {
         const parameters = breakRule.rule.parameters as MeterParameters["intra_shift_break"];
-        if (presence >= parameters.appliesFromMinutes && item.breakMinutes < parameters.minimumMinutes) {
-          occurrences.push(labor(employeeId, employeeName, startDate, breakRule.rule, { breakMinutes: item.breakMinutes, presenceMinutes: presence }));
+        const work = presence - item.breakMinutes;
+        const basis = parameters.measuredOn === "work" ? work : presence;
+        const longApplies =
+          parameters.appliesWhen === "above" ? basis > parameters.appliesFromMinutes : basis >= parameters.appliesFromMinutes;
+        if (longApplies && item.breakMinutes < parameters.minimumMinutes) {
+          occurrences.push(labor(employeeId, employeeName, startDate, breakRule.rule, { breakMinutes: item.breakMinutes, workMinutes: work }));
+        } else if (
+          !longApplies &&
+          parameters.shortAppliesAboveMinutes != null &&
+          parameters.shortMinimumMinutes != null &&
+          basis > parameters.shortAppliesAboveMinutes &&
+          item.breakMinutes < parameters.shortMinimumMinutes
+        ) {
+          occurrences.push(labor(employeeId, employeeName, startDate, breakRule.rule, { breakMinutes: item.breakMinutes, workMinutes: work }));
+        }
+        if (longApplies && parameters.maximumMinutes != null && item.breakMinutes > parameters.maximumMinutes) {
+          occurrences.push({
+            employeeId,
+            employeeName,
+            workDate: startDate,
+            class: "labor_rule",
+            severity: "attention",
+            code: breakRule.rule.code,
+            ruleVersionId: breakRule.rule.ruleVersionId,
+            message: "CLT art. 71: o intervalo de quem trabalha mais de 6 horas não pode passar de 2 horas, salvo acordo.",
+            measured: { breakMinutes: item.breakMinutes, maximumMinutes: parameters.maximumMinutes },
+          });
         }
       }
     }
@@ -253,7 +318,12 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
     for (const [start, dates] of weekBuckets) {
       const measured = dates.map((date) => totals.get(date)).filter((item): item is DayTotal => Boolean(item));
       if (measured.length === 0 || measured.some((item) => item.work == null)) continue;
-      const minutes = measured.reduce((sum, item) => sum + (item.work ?? 0), 0);
+      const clockMinutes = measured.reduce((sum, item) => sum + (item.work ?? 0), 0);
+      const minutes = dates.reduce((sum, date) => {
+        const total = totals.get(date);
+        if (!total || total.work == null) return sum;
+        return sum + adjustedWork(ready, date, total.work, nightWork);
+      }, 0);
       const anchor = [...dates].sort()[0] ?? start;
       const decision = effective(ready, "weekly_work_minutes", anchor);
       if (
@@ -275,9 +345,9 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
           code: "contract_weekly_divergence",
           ruleVersionId: null,
           message: "Não há contrato vigente para comparar a semana.",
-          measured: { workMinutes: minutes },
+          measured: { workMinutes: clockMinutes },
         });
-      } else if (minutes > contract.weeklyMinutes) {
+      } else if (clockMinutes > contract.weeklyMinutes) {
         occurrences.push({
           employeeId,
           employeeName,
@@ -287,7 +357,7 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
           code: "contract_weekly_divergence",
           ruleVersionId: null,
           message: "A semana medida passa da carga do contrato.",
-          measured: { workMinutes: minutes, contractMinutes: contract.weeklyMinutes },
+          measured: { workMinutes: clockMinutes, contractMinutes: contract.weeklyMinutes },
         });
       }
     }
@@ -305,14 +375,29 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
         }
         if (decision.kind !== "one") continue;
         const parameters = decision.rule.parameters as MeterParameters["weekly_rest"];
-        const longest = longestRestMinutes(own, start, input.timeZone);
+        const gaps = weeklyRestGaps(own, start, input.timeZone);
         const minimum = parameters.minimumHours * 60;
-        if (longest < minimum) occurrences.push(labor(employeeId, employeeName, start, decision.rule, { restMinutes: longest }));
+        const longest = gaps.reduce((value, gap) => Math.max(value, gap.minutes), 0);
         if (parameters.minimumDays != null) {
-          const restDays = eachIsoDate(start, weekEnd).filter((date) => (totals.get(date)?.presence ?? 0) === 0).length;
+          const restDays = gaps.filter((gap) => gap.minutes >= minimum).length;
           if (restDays < parameters.minimumDays) {
             occurrences.push(labor(employeeId, employeeName, start, decision.rule, { restDays }));
           }
+          if (parameters.preferSunday && parameters.weekStartWeekday === 0 && !restCoversDate(gaps, start, input.timeZone)) {
+            occurrences.push({
+              employeeId,
+              employeeName,
+              workDate: start,
+              class: "labor_rule",
+              severity: "attention",
+              code: decision.rule.code,
+              ruleVersionId: decision.rule.ruleVersionId,
+              message: "O descanso semanal prefere o domingo. Nenhum intervalo de 24 horas cobre esse domingo.",
+              measured: { restDays },
+            });
+          }
+        } else if (longest < minimum) {
+          occurrences.push(labor(employeeId, employeeName, start, decision.rule, { restMinutes: longest }));
         }
       }
     }
@@ -366,6 +451,41 @@ export function analyze(input: AnalysisInput): { ok: true; occurrences: Occurren
       ),
     ),
   };
+}
+
+function nightWorkByDate(input: AnalysisInput, own: AnalysisAssignment[], rules: ReadyRule[]) {
+  const totals = new Map<string, number>();
+  for (const item of own) {
+    if (item.breakMinutes == null || breakExceedsPresence(item, input.timeZone)) continue;
+    const parts = presenceByLocalDate(item.startsAt, item.endsAt, input.timeZone);
+    const presence = parts.reduce((sum, part) => sum + part.minutes, 0);
+    if (presence <= 0) continue;
+    const ratio = (presence - item.breakMinutes) / presence;
+    for (const part of parts) {
+      const decision = effective(rules, "night_work_window", part.date);
+      if (decision.kind !== "one") continue;
+      const parameters = decision.rule.parameters as MeterParameters["night_work_window"];
+      if (!parameters.countsReducedHour) continue;
+      const counted = nightMinutesByDate(
+        item.startsAt,
+        item.endsAt,
+        input.timeZone,
+        parameters.startMinute,
+        parameters.endMinute,
+      ).find((slice) => slice.date === part.date);
+      if (!counted) continue;
+      totals.set(part.date, (totals.get(part.date) ?? 0) + counted.minutes * ratio);
+    }
+  }
+  return totals;
+}
+
+function adjustedWork(rules: ReadyRule[], date: string, work: number, nightWork: Map<string, number>) {
+  const decision = effective(rules, "night_work_window", date);
+  if (decision.kind !== "one") return work;
+  const parameters = decision.rule.parameters as MeterParameters["night_work_window"];
+  if (!parameters.countsReducedHour) return work;
+  return work + Math.round((nightWork.get(date) ?? 0) / 7);
 }
 
 function labor(employeeId: string, employeeName: string, date: string, rule: ReadyRule, measured: Record<string, number | string | null>): OccurrenceDraft {

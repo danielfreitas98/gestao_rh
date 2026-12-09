@@ -12,12 +12,10 @@ export function AutomaticScheduleForm({
   establishments,
   periodStart,
   periodEnd,
-  adopted,
 }: {
   establishments: { id: string; name: string }[];
   periodStart: string;
   periodEnd: string;
-  adopted: boolean;
 }) {
   const [state, action, pending] = useActionState(createAutomaticScheduleAction, idleFormState);
 
@@ -31,9 +29,7 @@ export function AutomaticScheduleForm({
     >
       <FormMessage message={state.message} />
       <p className="text-sm text-muted-foreground">
-        {adopted
-          ? "A escala usa a jornada 5x2 já adotada: segunda a sexta, sábado e domingo sem trabalho. O calendário abre preenchido com os funcionários que cabem no turno."
-          : "Adote a jornada 5x2 em Conformidade antes de gerar. Sem essa adoção, a escala não é criada."}
+        O período sugerido fica dentro de uma fase só. Se a operação abrir todos os dias, a equipe reveza os descansos para manter a cobertura. Um contrato mais curto reduz o turno de todo mundo, para ninguém passar da própria carga.
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         <Field id="automatic-establishment" label="Estabelecimento">
@@ -45,7 +41,7 @@ export function AutomaticScheduleForm({
             ))}
           </Select>
         </Field>
-        <Field id="automatic-start" label="Entrada" hint="O fim do turno e o intervalo saem da regra adotada.">
+        <Field id="automatic-start" label="Entrada">
           <Input id="automatic-start" name="start" type="time" defaultValue="08:00" required />
         </Field>
         <Field id="automatic-from" label="Início">
@@ -54,9 +50,18 @@ export function AutomaticScheduleForm({
         <Field id="automatic-to" label="Fim">
           <Input id="automatic-to" name="periodEnd" type="date" defaultValue={periodEnd} required />
         </Field>
+        <Field id="automatic-coverage" label="Funcionamento" hint="Depois de 16/12/2026, sábado com todo mundo só é possível no revezamento.">
+          <Select id="automatic-coverage" name="coverage" defaultValue="weekdays">
+            <option value="weekdays">Dias úteis, com folga no fim de semana</option>
+            <option value="all_days">Todos os dias, com revezamento</option>
+          </Select>
+        </Field>
+        <Field id="automatic-headcount" label="Pessoas por dia" hint="Mínimo que precisa estar escalado em cada dia de funcionamento.">
+          <Input id="automatic-headcount" name="minimumOnDuty" type="number" min={1} max={500} defaultValue={1} required />
+        </Field>
       </div>
       <Button type="submit" disabled={pending}>
-        {pending ? "Gerando..." : "Gerar escala"}
+        {pending ? "Gerando..." : "Gerar proposta"}
       </Button>
     </form>
   );

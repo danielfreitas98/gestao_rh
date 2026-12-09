@@ -72,7 +72,7 @@ describe("proposta automática 5x2", () => {
     if (!result.ok) return;
     expect(result.value.pattern.type).toBe("weekly_5x2");
     if (result.value.pattern.type !== "weekly_5x2") return;
-    expect(result.value.pattern.shift).toMatchObject({ startMinute: 480, endMinute: 1020, breakMinutes: 60 });
+    expect(result.value.pattern.shift).toMatchObject({ startMinute: 480, endMinute: 900, breakMinutes: 60 });
     expect(result.value.generated.days.find((day) => day.workDate === "2026-12-26")?.kind).toBe("off");
     expect(result.value.generated.days.find((day) => day.workDate === "2026-12-27")?.kind).toBe("dsr");
     expect(result.value.assignments.filter((item) => item.employeeId === "ana").map((item) => item.workDate)).toEqual([
@@ -88,18 +88,50 @@ describe("proposta automática 5x2", () => {
       "2026-12-24",
       "2026-12-25",
     ]);
+    expect(result.value.assignments.filter((item) => item.employeeId === "diego")).toHaveLength(5);
+    expect(result.value.assignments.filter((item) => item.employeeId === "eva").map((item) => item.workDate)).toEqual([
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+    ]);
     expect(result.value.notice.salaryNote).toBe(true);
-    expect(result.value.notice.excluded.map((item) => item.name)).toEqual(["Bruno", "Carla", "Diego", "Eva"]);
+    expect(result.value.notice.shiftNote).toContain("menor contrato");
+    expect(result.value.notice.excluded.map((item) => item.name)).toEqual(["Bruno", "Carla"]);
     expect(result.value.minimumRestMinutes).toBe(660);
   });
 
-  it("recusa período fora da vigência e turno que cruza a meia-noite", () => {
+  it("recusa período sem regra e aceita turno noturno com 11 horas de descanso", () => {
     const early = propose([person({ id: "ana", name: "Ana" })], { periodStart: "2026-12-01", periodEnd: "2026-12-07" });
     const night = propose([person({ id: "ana", name: "Ana" })], { startMinute: 20 * 60 });
     expect(early.ok).toBe(false);
-    expect(night.ok).toBe(false);
-    if (early.ok || night.ok) return;
-    expect(early.message).toContain("descanso de dois dias");
-    expect(night.message).toContain("meia-noite");
+    if (!early.ok) expect(early.message).toContain("Não há regra vigente");
+    expect(night.ok).toBe(true);
+    if (!night.ok) return;
+    expect(night.value.pattern.type === "weekly_5x2" && night.value.pattern.shift.endMinute).toBe(300);
+  });
+
+  it("revez a semana inteira e mantém a cobertura pedida", () => {
+    const people = ["Ana", "Bruno", "Carla", "Diego", "Eva", "Fábio", "Gina"].map((name, index) =>
+      person({ id: `pessoa-${index}`, name, contract: { dailyMinutes: 480, weeklyMinutes: 2640, validFrom: "2026-01-01", validTo: null } }),
+    );
+    const result = propose(people, {
+      periodStart: "2026-12-20",
+      periodEnd: "2026-12-26",
+      coverage: "all_days",
+      minimumOnDuty: 5,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.notice.coverageGaps).toEqual([]);
+    expect(result.value.notice.sundayNote).toBe(true);
+    const byPerson = new Map<string, number>();
+    const byDate = new Map<string, number>();
+    for (const item of result.value.assignments) {
+      byPerson.set(item.employeeId, (byPerson.get(item.employeeId) ?? 0) + 1);
+      byDate.set(item.workDate, (byDate.get(item.workDate) ?? 0) + 1);
+    }
+    expect([...byPerson.values()]).toEqual([5, 5, 5, 5, 5, 5, 5]);
+    expect([...byDate.values()]).toEqual([5, 5, 5, 5, 5, 5, 5]);
   });
 });

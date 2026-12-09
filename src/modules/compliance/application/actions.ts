@@ -8,7 +8,7 @@ import { readText, type FormState } from "@/lib/forms/state";
 import { databaseMessage, loadWorkspace } from "@/modules/companies/data/workspace";
 import { loadRealizedContext } from "@/modules/attendance/data/attendance";
 import { readAnalysisInput } from "@/modules/compliance/data/compliance";
-import { constitutionalInput } from "@/modules/compliance/domain/ec141";
+import { withStatute } from "@/modules/compliance/domain/statute";
 import { analyze } from "@/modules/compliance/domain/engine";
 
 async function readyWorkspace() {
@@ -98,7 +98,7 @@ export async function runComplianceAction(_state: FormState, formData: FormData)
 
   const realized = await loadRealizedContext(gate.workspace.supabase, gate.workspace.organization.id, loaded.input.periodStart, loaded.input.periodEnd);
   if (!realized.missing && realized.failed) return { status: "error", message: "Não foi possível ler as marcações para a análise." };
-  const reading = constitutionalInput(realized.context ? { ...loaded.input, realized: realized.context } : loaded.input);
+  const reading = withStatute(realized.context ? { ...loaded.input, realized: realized.context } : loaded.input);
   const result = analyze(reading);
   let rulesAsOf: string;
   try {

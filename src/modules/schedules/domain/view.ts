@@ -1,4 +1,5 @@
 import type { DayKind } from "@/modules/schedules/domain/cycle";
+import type { ProposalNotice } from "@/modules/schedules/domain/proposal";
 
 export type ScheduleListItem = {
   id: string;
@@ -7,6 +8,10 @@ export type ScheduleListItem = {
   establishmentName: string;
   statusLabel: string;
   periodLabel: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  publishedVersionId: string | null;
+  draftVersionId: string | null;
 };
 
 export type CalendarEvent = {
@@ -47,5 +52,5 @@ export type ScheduleScreen = {
   } | null;
   candidates: { id: string; label: string }[];
   shortRests: { employeeName: string; restLabel: string; fromLabel: string; toLabel: string }[];
-  proposal: { excluded: { name: string; reason: string }[]; salaryNote: boolean } | null;
+  proposal: ProposalNotice | null;
 };

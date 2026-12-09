@@ -2,6 +2,7 @@ import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 import { constitutionalInput } from "@/modules/compliance/domain/ec141";
 import { analyze, type AdoptedRule, type AnalysisAssignment, type AnalysisInput } from "@/modules/compliance/domain/engine";
+import { nationalHolidayDates, withStatute } from "@/modules/compliance/domain/statute";
 import { meterLabels, type LegalMeterCode } from "@/modules/compliance/domain/parameters";
 
 const zone = "America/Sao_Paulo";
@@ -392,5 +393,59 @@ describe("motor de conformidade", () => {
     expect(codes(adopted, "weekly_rest", "labor_rule").some((item) => item.measured.restDays === 1)).toBe(true);
     expect(codes(adopted, "daily_work_minutes", "labor_rule")).toHaveLength(0);
     expect(adopted.occurrences.some((item) => item.code === "consecutive_work_days" || item.code === "night_work_window")).toBe(false);
+  });
+
+  it("aplica a CLT e a EC 141 pela data, com 8h24, intervalo e hora noturna reduzida", () => {
+    expect(nationalHolidayDates("2026-04-01", "2026-04-03")).toContain("2026-04-03");
+    const week = { periodStart: "2026-12-20", periodEnd: "2026-12-26" };
+    const five = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"].map((date) =>
+      shift(date, 8, date, 17, 60, 0, 24),
+    );
+    const onPhase = analyze(withStatute(input({ ...week, assignments: five })));
+    expect(onPhase.ok).toBe(true);
+    if (!onPhase.ok) return;
+    expect(onPhase.occurrences.filter((item) => item.class === "labor_rule").map((item) => item.code)).not.toContain("daily_work_minutes");
+    expect(onPhase.occurrences.filter((item) => item.class === "labor_rule").map((item) => item.code)).not.toContain("weekly_work_minutes");
+    expect(onPhase.occurrences.filter((item) => item.class === "labor_rule").map((item) => item.code)).not.toContain("weekly_rest");
+
+    const extra = analyze(
+      withStatute(
+        input({
+          periodStart: "2026-12-21",
+          periodEnd: "2026-12-21",
+          assignments: [shift("2026-12-21", 8, "2026-12-21", 17, 60, 0, 30)],
+        }),
+      ),
+    );
+    expect(extra.ok).toBe(true);
+    if (!extra.ok) return;
+    expect(codes(extra, "daily_work_minutes", "labor_rule")[0]?.severity).toBe("attention");
+
+    const night = analyze(
+      withStatute(
+        input({
+          periodStart: "2026-06-15",
+          periodEnd: "2026-06-16",
+          assignments: [shift("2026-06-15", 22, "2026-06-16", 6)],
+        }),
+      ),
+    );
+    expect(night.ok).toBe(true);
+    if (!night.ok) return;
+    expect(codes(night, "daily_work_minutes", "labor_rule")[0]?.severity).toBe("attention");
+    expect(codes(night, "daily_work_minutes", "labor_rule")[0]?.measured.workMinutes).toBe(540);
+
+    const shortBreak = analyze(
+      withStatute(
+        input({
+          periodStart: "2026-06-15",
+          periodEnd: "2026-06-15",
+          assignments: [shift("2026-06-15", 8, "2026-06-15", 14, 0)],
+        }),
+      ),
+    );
+    expect(shortBreak.ok).toBe(true);
+    if (!shortBreak.ok) return;
+    expect(codes(shortBreak, "intra_shift_break", "labor_rule")).toHaveLength(1);
   });
 });

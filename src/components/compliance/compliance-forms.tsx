@@ -6,26 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { idleFormState } from "@/lib/forms/state";
-import { adoptJornadaAction, deleteHolidayAction, runComplianceAction, saveHolidayAction } from "@/modules/compliance/application/actions";
-import type { HolidayRow, VersionOption } from "@/modules/compliance/domain/view";
-
-export function AdoptJornadaButton() {
-  const [state, action, pending] = useActionState(adoptJornadaAction, idleFormState);
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        startTransition(() => action(new FormData(event.currentTarget)));
-      }}
-    >
-      <Button type="submit" disabled={pending}>
-        {pending ? "Adotando..." : "Adotar EC 141/2026"}
-      </Button>
-      <FormMessage message={state.message} />
-    </form>
-  );
-}
+import { deleteHolidayAction, saveHolidayAction } from "@/modules/compliance/application/actions";
+import type { HolidayRow } from "@/modules/compliance/domain/view";
 
 export function HolidayForm({ establishments }: { establishments: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(saveHolidayAction, idleFormState);
@@ -75,25 +57,3 @@ export function DeleteHolidayButton({ holiday }: { holiday: HolidayRow }) {
   );
 }
 
-export function AnalysisForm({ versions }: { versions: VersionOption[] }) {
-  const [state, action, pending] = useActionState(runComplianceAction, idleFormState);
-  return (
-    <form
-      className="flex flex-wrap items-end gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        startTransition(() => action(new FormData(event.currentTarget)));
-      }}
-    >
-      <Field id="analysis-version" label="Versão da escala">
-        <Select id="analysis-version" name="scheduleVersionId" defaultValue={versions[0]?.id ?? ""}>
-          {versions.map((version) => (
-            <option key={version.id} value={version.id}>{version.label}</option>
-          ))}
-        </Select>
-      </Field>
-      <Button type="submit" disabled={pending || versions.length === 0}>{pending ? "Analisando..." : "Analisar"}</Button>
-      <FormMessage message={state.message} />
-    </form>
-  );
-}

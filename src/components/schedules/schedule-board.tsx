@@ -7,6 +7,7 @@ import { FormMessage } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { idleFormState, formatIsoDate } from "@/lib/forms/state";
+import { DeleteDraftButton } from "@/components/schedules/delete-draft-button";
 import {
   assignEmployeeAction,
   publishScheduleAction,
@@ -88,15 +89,31 @@ export function ScheduleBoard({ screen }: { screen: ScheduleScreen }) {
         {screen.status === "published" ? (
           <p className="self-center text-sm text-muted-foreground">Versão publicada. O conteúdo não muda; a revisão abre outro rascunho.</p>
         ) : null}
+        {screen.canEdit ? <DeleteDraftButton scheduleId={screen.scheduleId} /> : null}
       </div>
 
       {screen.proposal ? (
         <div className="space-y-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
-          <p>Escala automática. Sábado e domingo ficam sem trabalho. A publicação continua manual.</p>
+          <p>Proposta automática. A publicação continua manual.</p>
+          {screen.proposal.shiftNote ? <p className="text-muted-foreground">{screen.proposal.shiftNote}</p> : null}
+          {screen.proposal.sundayNote ? (
+            <p className="text-muted-foreground">
+              Parte da equipe trabalha no domingo para cobrir a operação. O descanso prefere o domingo, então isso fica para revisão.
+            </p>
+          ) : null}
           {screen.proposal.salaryNote ? (
             <p className="text-muted-foreground">
               O contrato pode informar uma carga acima do teto da fase. Esta escala não altera salário.
             </p>
+          ) : null}
+          {screen.proposal.coverageGaps.length > 0 ? (
+            <ul className="space-y-1 text-muted-foreground">
+              {screen.proposal.coverageGaps.map((gap) => (
+                <li key={gap.date}>
+                  {formatIsoDate(gap.date)}: {gap.onDuty} de {gap.required} pessoas.
+                </li>
+              ))}
+            </ul>
           ) : null}
           {screen.proposal.excluded.length > 0 ? (
             <ul className="space-y-1 text-muted-foreground">

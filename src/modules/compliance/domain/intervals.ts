@@ -73,11 +73,13 @@ export function nightMinutesByDate(
   return [...totals.entries()].map(([day, minutes]) => ({ date: day, minutes }));
 }
 
-export function longestRestMinutes(
+export type RestGap = { startMs: number; endMs: number; minutes: number };
+
+export function weeklyRestGaps(
   intervals: { startsAt: string; endsAt: string }[],
   weekStartIso: string,
   timeZone: string,
-) {
+): RestGap[] {
   const weekStart = atMinute(Temporal.PlainDate.from(weekStartIso), 0, timeZone);
   const weekEnd = weekStart.add({ days: 7 });
   const startMs = weekStart.toInstant().epochMilliseconds;
@@ -95,12 +97,26 @@ export function longestRestMinutes(
     if (!last || block.start > last.end) merged.push({ ...block });
     else last.end = Math.max(last.end, block.end);
   }
+  const gaps: RestGap[] = [];
   let cursor = startMs;
-  let longest = 0;
   for (const block of merged) {
-    longest = Math.max(longest, block.start - cursor);
+    if (block.start > cursor) gaps.push({ startMs: cursor, endMs: block.start, minutes: Math.round((block.start - cursor) / 60_000) });
     cursor = Math.max(cursor, block.end);
   }
-  longest = Math.max(longest, endMs - cursor);
-  return Math.round(longest / 60_000);
+  if (endMs > cursor) gaps.push({ startMs: cursor, endMs: endMs, minutes: Math.round((endMs - cursor) / 60_000) });
+  return gaps;
+}
+
+export function restCoversDate(gaps: RestGap[], date: string, timeZone: string) {
+  const start = atMinute(Temporal.PlainDate.from(date), 0, timeZone).toInstant().epochMilliseconds;
+  const end = atMinute(Temporal.PlainDate.from(date).add({ days: 1 }), 0, timeZone).toInstant().epochMilliseconds;
+  return gaps.some((gap) => gap.startMs <= start && gap.endMs >= end);
+}
+
+export function longestRestMinutes(
+  intervals: { startsAt: string; endsAt: string }[],
+  weekStartIso: string,
+  timeZone: string,
+) {
+  return weeklyRestGaps(intervals, weekStartIso, timeZone).reduce((longest, gap) => Math.max(longest, gap.minutes), 0);
 }
